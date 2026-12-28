@@ -19,3 +19,7 @@ cd .. && npm run build                        # ينسخ الملف إلى /ai/l
 
 ملف متجر Google Play: `app/build/outputs/bundle/release/app-release.aab`. ارفع `versionCode` في `app/build.gradle` قبل كل إصدار جديد.
 بعد أول رفع إلى Google Play أضف بصمة «App signing key» التي يعرضها المتجر إلى `assetlinks.json` بجانب البصمة الحالية.
+
+## التجربة قبل النشر
+
+جرّب على أندرويد 7.1 أو أحدث وفيه متصفح يدعم Trusted Web Activity (مثل Chrome). التجربة على أندرويد 7.0 أو على جهاز بلا Chrome لا تكفي: تمرّ في طريق آخر داخل المكتبة.
