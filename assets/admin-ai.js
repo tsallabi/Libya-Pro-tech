@@ -25,18 +25,21 @@
       + ` يُحسب الشهر من ${d.from}.` + (near.length ? ` تنبيه: مصروف ${near.join(" و")} تجاوز 80% من السقف.` : "");
     make.plan.innerHTML = Object.entries(d.plans).map(([k, p]) => `<option value="${k}">${p.title}، ${p.lyd} ديناراً</option>`).join("");
     for (const [k, v] of Object.entries(d.caps)) capsForm.elements[k].value = v;
-    $("#ai-subs").innerHTML = d.subs.length ? `<table class="adm-table"><thead><tr><th>الاسم</th><th>الهاتف</th><th>المدة</th><th>المبلغ</th><th>ينتهي</th><th>الأجهزة</th><th>الرمز</th><th>الحالة</th><th></th></tr></thead><tbody>${
+    $("#ai-subs").innerHTML = d.subs.length ? `<table class="adm-table"><thead><tr><th>الاسم</th><th>الهاتف</th><th>المدة</th><th>مجموع المدفوع</th><th>الدفع</th><th>ينتهي</th><th>الأجهزة</th><th>الرمز</th><th>الحالة</th><th></th></tr></thead><tbody>${
       d.subs.map(x => {
         const on = x.status === "active", old = x.ends <= d.now;
         const wa = `https://wa.me/${String(x.phone).replace(/\D/g, "").replace(/^0/, "218")}?text=${encodeURIComponent(`مرحباً ${x.name}، تم تفعيل اشتراكك في ليبيا برو AI حتى ${date(x.ends)}.\nالرمز: ${x.code}\nافتح «حسابي» وأدخل الرمز: https://libyaprotech.com/ai/me`)}`;
-        return `<tr><td>${esc(x.name)}</td><td dir="ltr">${esc(x.phone)}</td><td>${esc((d.plans[x.plan] || {}).title || x.plan)}</td><td>${x.amount} د.ل</td><td dir="ltr">${date(x.ends)}</td><td>${x.devices} من 2</td>
+        return `<tr><td>${esc(x.name)}</td><td dir="ltr">${esc(x.phone)}</td><td>${esc((d.plans[x.plan] || {}).title || x.plan)}</td><td>${x.amount} د.ل</td><td>${x.paid_by === "mypay" ? "ماي باي" : "يدوي"}</td><td dir="ltr">${date(x.ends)}</td><td>${x.devices} من 2</td>
         <td dir="ltr"><b>${esc(x.code)}</b></td><td>${!on ? "موقوف" : old ? "منتهٍ" : "فعّال"}</td>
         <td>${on && !old && x.phone ? `<a class="adm-ghost" href="${wa}" target="_blank" rel="noopener">أرسل الرمز واتساب</a> ` : ""}${x.devices ? `<button class="adm-ghost" data-ai="devices" data-id="${x.id}">فصل الأجهزة</button> ` : ""}<button class="adm-ghost" data-ai="${on ? "cancel" : "resume"}" data-id="${x.id}">${on ? "إيقاف" : "إعادة التفعيل"}</button></td></tr>`;
       }).join("")}</tbody></table>` : `<p class="adm-empty">لا يوجد مشتركون بعد.</p>`;
+    $("#ai-orders").innerHTML = d.orders.length ? `<table class="adm-table"><thead><tr><th>التاريخ</th><th>الاسم</th><th>الهاتف</th><th>المدة</th><th>المبلغ</th><th>الحالة</th><th></th></tr></thead><tbody>${
+      d.orders.map(o => `<tr><td dir="ltr">${date(o.ts)}</td><td>${esc(o.name)}</td><td dir="ltr">${esc(o.phone)}</td><td>${esc((d.plans[o.plan] || {}).title || o.plan)}</td><td>${o.amount} د.ل</td><td>${o.status === "failed" ? "فشل الدفع" : o.method === "manual" ? "ينتظر الدفع بالواتساب" : "لم يكتمل"}${o.note ? `<br><small class="mut" dir="ltr">${esc(o.note)}</small>` : ""}</td>
+        <td><button class="adm-ghost" data-ai="paid" data-id="${esc(o.id)}">وصلني المبلغ</button></td></tr>`).join("")}</tbody></table>` : `<p class="adm-empty">لا توجد طلبات معلّقة.</p>`;
     $$("[data-ai]").forEach(b => b.onclick = async () => {
-      const ask = { cancel: "إيقاف هذا الاشتراك؟ يعود المشترك إلى الخطة المجانية.", devices: "فصل كل الأجهزة؟ يُدخل المشترك الرمز من جديد.", resume: "إعادة تفعيل الاشتراك؟" }[b.dataset.ai];
+      const ask = { cancel: "إيقاف هذا الاشتراك؟ يعود المشترك إلى الخطة المجانية.", devices: "فصل كل الأجهزة؟ يُدخل المشترك الرمز من جديد.", resume: "إعادة تفعيل الاشتراك؟", paid: "تأكيد استلام المبلغ وتفعيل الاشتراك؟" }[b.dataset.ai];
       if (!confirm(ask)) return;
-      try { await post({ action: b.dataset.ai, id: +b.dataset.id }); } catch (e) { alert(e.message); }
+      try { await post({ action: b.dataset.ai, id: b.dataset.id }); } catch (e) { alert(e.message); }
       window.loadAi();
     });
   };

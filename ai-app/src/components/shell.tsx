@@ -10,7 +10,7 @@ const NAV: { href: string; label: string; icon: IconName }[] = [
 ];
 
 export function Shell({ path, children }: { path: string; children: ReactNode }) {
-  const on = (h: string) => (h === '/' ? path === '/' : path.startsWith(h));
+  const on = (h: string) => (h === '/' ? path === '/' : path.startsWith(h) || (h === '/me' && path === '/subscribe'));
   return (
     <div className="app">
       <a className="skip" href="#main" onClick={(e) => { e.preventDefault(); document.getElementById('main')?.focus(); }}>انتقل إلى المحتوى</a>

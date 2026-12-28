@@ -21,3 +21,8 @@ CREATE TABLE IF NOT EXISTS ai_subs (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INT
   status TEXT NOT NULL DEFAULT 'active', paid_by TEXT, note TEXT);
 CREATE TABLE IF NOT EXISTS ai_devices (uid TEXT PRIMARY KEY, sub_id INTEGER NOT NULL, ts INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS ix_ai_dev ON ai_devices(sub_id);
+-- طلبات الدفع. id عشوائي لا يُخمَّن، وهو نفسه مرجع الدفعة عند ماي باي
+CREATE TABLE IF NOT EXISTS ai_orders (id TEXT PRIMARY KEY, ts INTEGER NOT NULL, uid TEXT NOT NULL, ip TEXT NOT NULL, plan TEXT NOT NULL,
+  amount REAL NOT NULL, name TEXT NOT NULL, phone TEXT NOT NULL, method TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending',
+  token TEXT, sub_id INTEGER, note TEXT);
+CREATE INDEX IF NOT EXISTS ix_ai_ord ON ai_orders(ts);

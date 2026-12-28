@@ -2,8 +2,8 @@ import { Link } from '../router';
 import { useState, type FormEvent } from 'react';
 import { LESSONS, PATHS, nextLesson } from '../content/lessons';
 import { clearConvs, resetProgress } from '../lib/store';
-import { FREE, SUB } from '../lib/plans';
-import { activate, deactivate, useQuota } from '../lib/quota';
+import { FREE, PLANS, SUB } from '../lib/plans';
+import { activate, deactivate, refreshQuota, useQuota } from '../lib/quota';
 import { useStore } from '../lib/use-store';
 import { Progress } from './home';
 
@@ -61,7 +61,8 @@ function Plan() {
   const [code, setCode] = useState('');
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
-  if (!quota) return null;
+  if (!quota) return <button className="soft" onClick={() => void refreshQuota()}>تعذّر تحميل حصتك بعد. اضغط للمحاولة مرة أخرى</button>;
+  const days = Math.ceil(((quota.ends ?? 0) - Date.now()) / 86_400_000);
   const run = async (f: () => Promise<string | null>, done: string) => {
     setBusy(true);
     setNote((await f()) ?? done);
@@ -73,15 +74,19 @@ function Plan() {
       <h2 className="h">اشتراكك</h2>
       {quota.plan === 'sub' ? (
         <>
-          <p>مشترك حتى {new Date(quota.ends ?? 0).toLocaleDateString('ar-LY-u-nu-latn', { day: 'numeric', month: 'long', year: 'numeric' })}.</p>
+          <p>مشترك حتى {new Date(quota.ends ?? 0).toLocaleDateString('ar-LY-u-nu-latn', { day: 'numeric', month: 'long', year: 'numeric' })}.{days <= 5 && ` بقي ${days === 1 ? 'يوم واحد' : days === 2 ? 'يومان' : `${days} أيام`}.`}</p>
+          {quota.sales && <Link className="btn" href="/subscribe">جدّد الاشتراك</Link>}
           <button className="soft" disabled={busy} onClick={() => void run(deactivate, 'فُصل الاشتراك عن هذا الجهاز. يبقى رمزك صالحاً.')}>فصل الاشتراك عن هذا الجهاز</button>
         </>
       ) : (
+        <>
+        {quota.sales && <Link className="btn" href="/subscribe">اشترك من {PLANS.m1.lyd} ديناراً شهرياً</Link>}
         <form className="code" onSubmit={submit}>
           <label htmlFor="code">الخطة المجانية: {FREE.perDay} رسائل يومياً. عندك رمز اشتراك؟</label>
           <input id="code" dir="ltr" value={code} onChange={(e) => setCode(e.target.value)} placeholder="AI-XXXX-XXXX-XXXX" autoComplete="off" autoCapitalize="characters" maxLength={40} />
           <button className="btn thin" disabled={busy || !code.trim()}>تفعيل</button>
         </form>
+        </>
       )}
       <p role="status" className="note">{note}</p>
     </>
