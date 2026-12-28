@@ -1,0 +1,14 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.libyaprotech.ai",
+      "sha256_cert_fingerprints": [
+        "55:40:C3:D4:AC:6F:9F:77:9B:51:71:65:45:B5:37:77:54:50:85:DD:50:12:C7:5C:9D:F0:15:B4:D5:64:33:55"
+      ]
+    }
+  }
+]

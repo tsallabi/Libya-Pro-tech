@@ -32,6 +32,8 @@ describe('الدروس', () => {
 describe('المدرّب', () => {
   it('يقرأ الأرقام المشرقية والتشكيل والهمزات بالطريقة نفسها', () => {
     expect(coach('لخّص النص في ٣ أسطر', ['format']).next).toBeNull();
+    expect(coach('اكتب إعلاناً من سطر واحد', ['format']).next).toBeNull();
+    expect(coach('لخّصه في جملة واحدة', ['format']).next).toBeNull();
     expect(coach('اكتبها بأُسْلُوب ودود', ['tone']).next).toBeNull();
     expect(coach('اكتبها باسلوب ودود', ['tone']).next).toBeNull();
   });

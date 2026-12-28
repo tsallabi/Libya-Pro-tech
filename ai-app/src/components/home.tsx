@@ -48,6 +48,14 @@ export function Home() {
           )}
         </section>
       </div>
+      <section className="get">
+        <h2>حمّل التطبيق على هاتفك</h2>
+        <p className="mut">مجاني، وحجمه صغير. لهاتف أندرويد ملف جاهز، وللآيفون إضافة سريعة إلى الشاشة الرئيسية.</p>
+        <div className="acts">
+          <a className="btn" href="/ai/libyapro-ai.apk" download>حمّل لأندرويد</a>
+          <a className="btn line" href="/#ai-app">طريقة التثبيت</a>
+        </div>
+      </section>
     </div>
   );
 }
