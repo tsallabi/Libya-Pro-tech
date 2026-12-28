@@ -45,6 +45,7 @@ const page = (file, title, about = ABOUT) => writeFileSync(join(out, file), `<!D
 <link rel="manifest" href="/ai/manifest.webmanifest">
 <link rel="preload" href="/assets/fonts/cairo-arabic-400-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/ai/assets/${css}">
+<script src="/ai/old.js"></script>
 <script type="module" src="/ai/assets/${js}"></script>
 </head>
 <body>

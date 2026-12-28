@@ -3,10 +3,13 @@
     <string name="app_name">ليبيا برو AI</string>
     <string name="asset_statements" translatable="false">[{\"relation\":[\"delegate_permission/common.handle_all_urls\"],\"target\":{\"namespace\":\"web\",\"site\":\"https://libyaprotech.com\"}}]</string>
     <color name="bg">#F3F5F9</color>
-    <color name="white">#FFFFFF</color>
+    <!-- أزرار النظام بيضاء دائماً قبل أندرويد 8.1، فخلفيتها داكنة -->
+    <color name="nav">#0B0B0C</color>
     <color name="ink">#0B0B0C</color>
     <style name="App" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/bg</item>
         <item name="android:statusBarColor">@color/bg</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:navigationBarColor">@color/ink</item>
     </style>
 </resources>
