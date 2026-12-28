@@ -1,12 +1,12 @@
 /**
- * التقدّم والمحادثات في متصفح المستخدم فقط. حد الرسائل على الخادم: src/server/limits.ts
+ * التقدّم والمحادثات في متصفح المستخدم. نسخة المشترك على الخادم: sync.ts. حد الرسائل على الخادم: src/server/limits.ts
  */
 export type Mode = 'coach' | 'free';
 export type Msg = { role: 'user' | 'assistant'; text: string } | { role: 'tip'; good: string[]; next: string | null };
 export type Conv = { id: string; title: string; mode: Mode; lesson: string | null; msgs: Msg[]; at: number };
 export type State = { done: string[]; convs: Conv[] };
 
-export const MAX_CONVS = 30;
+export const MAX_CONVS = 100;
 const KEY = 'libyapro.v1';
 
 export const EMPTY: State = { done: [], convs: [] };
@@ -100,11 +100,23 @@ const patch = (id: string, f: (c: Conv) => Conv): void => {
   const c = s.convs.find((x) => x.id === id);
   if (c) set({ ...s, convs: [f(c), ...s.convs.filter((x) => x.id !== id)] });
 };
-export const append = (id: string, ...msgs: Msg[]): void => patch(id, (c) => ({ ...c, msgs: [...c.msgs, ...msgs], at: Date.now() }));
-export const setMode = (id: string, mode: Mode): void => patch(id, (c) => ({ ...c, mode }));
+/** أحدث دائماً من النسخة السابقة، حتى لو كانت ساعة الجهاز الآخر متقدمة. */
+const later = (c: Conv): number => Math.max(Date.now(), c.at + 1);
+export const append = (id: string, ...msgs: Msg[]): void => patch(id, (c) => ({ ...c, msgs: [...c.msgs, ...msgs], at: later(c) }));
+export const setMode = (id: string, mode: Mode): void => patch(id, (c) => ({ ...c, mode, at: later(c) }));
 export function removeConv(id: string): void {
   const s = getState();
   set({ ...s, convs: s.convs.filter((c) => c.id !== id) });
+}
+/** يضيف ما وصل من الخادم. sent: ما أُرسل للتو؛ إذا تغيّرت محادثة هنا بعد إرسالها تبقى نسختنا. */
+export function mergeConvs(put: Conv[], drop: string[], sent: Record<string, number>): void {
+  if (!put.length && !drop.length) return;
+  const s = getState();
+  const map = new Map(s.convs.map((c) => [c.id, c]));
+  const changed = (id: string) => { const c = map.get(id); return c && sent[id] !== undefined && c.at > sent[id]; };
+  for (const c of put) if (!changed(c.id) && (map.get(c.id)?.at ?? 0) < c.at) map.set(c.id, c);
+  for (const id of drop) if (!changed(id)) map.delete(id);
+  set({ ...s, convs: [...map.values()].sort((a, b) => b.at - a.at).slice(0, MAX_CONVS) });
 }
 export const clearConvs = (): void => set({ ...getState(), convs: [] });
 export const resetProgress = (): void => set({ ...getState(), done: [] });

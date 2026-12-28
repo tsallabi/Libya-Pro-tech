@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import type { Quota } from './plans';
+import { stopSync } from './sync';
 
 /** حصة المستخدم كما يحسبها الخادم. null: لم تصل بعد أو لا يوجد اتصال. */
 let q: Quota | null = null;
@@ -25,6 +26,7 @@ async function activation(body: { code: string } | { off: true }): Promise<strin
     const r = await fetch('/api/ai/activate', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
     const v = (await r.json()) as Quota | { error: string };
     if ('error' in v) return v.error;
+    stopSync(); // المحادثات تتبع الاشتراك: يفعّل المستخدم الحفظ من جديد
     set(v);
     return null;
   } catch {

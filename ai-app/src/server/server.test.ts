@@ -7,7 +7,7 @@ import type { Quota } from '../lib/plans';
 import { cost, trim } from './claude';
 import type { Bind, Db, Env, Stmt } from './db';
 import { createHmac } from 'node:crypto';
-import { activate, adminPost, chat, me, payBack, payHook, payNew, payState } from './index';
+import { activate, adminPost, chat, me, payBack, payHook, payNew, payState, sync } from './index';
 import { cycleStart, dayKey, dayStart, hold, type Who } from './limits';
 
 /** قاعدة SQLite حقيقية بواجهة D1، ومعها ملف الجداول نفسه الذي يُنشر. */
@@ -174,6 +174,110 @@ describe('المشترك', () => {
     const v = { action: 'caps', ai_cap_free: 1, ai_cap_free_day: 1, ai_cap_subs: 1, ai_cycle_day: 5, ai_sales: 0 };
     for (const x of [{ ai_cap_free: '' }, { ai_cap_subs: -1 }, { ai_cycle_day: 32 }, { ai_sales: 2 }]) expect((await adminPost(ctx('admin/ai', null, { ...v, ...x }))).status).toBe(400);
     expect((await adminPost(ctx('admin/ai', null, v))).status).toBe(200);
+  });
+});
+
+describe('حفظ المحادثات', () => {
+  /** جهاز كامل: تخزين ومتجر ومزامنة، متصل بالخادم الحقيقي. */
+  const device = async (uid: string) => {
+    const mem = new Map<string, string>();
+    const use = () => {
+      vi.stubGlobal('localStorage', { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v) });
+      vi.stubGlobal('fetch', (_: string, i: { body: string }) => sync(ctx('ai/sync', uid, i.body)));
+    };
+    use();
+    vi.resetModules();
+    const [store, sy] = [await import('../lib/store'), await import('../lib/sync')];
+    return {
+      store,
+      start: () => { use(); return sy.startSync(); },
+      sync: () => { use(); return sy.syncNow(); },
+      wipe: () => { use(); return sy.wipeSync(); },
+      add: (text: string) => { use(); return store.createConv({ mode: 'free', lesson: null, text }); },
+      titles: () => store.getState().convs.map((c) => c.title).sort(),
+    };
+  };
+  const rows = () => db.raw.prepare('SELECT * FROM ai_convs').all() as { data: string | null }[];
+  let one: Awaited<ReturnType<typeof device>>;
+  let two: typeof one;
+  let code: string;
+  beforeEach(async () => {
+    code = await newSub();
+    for (const u of [A, B]) await activate(ctx('ai/activate', u, { code }));
+    one = await device(A);
+    two = await device(B);
+    return () => vi.unstubAllGlobals();
+  });
+
+  it('محادثات الجهازين تجتمع، والرد والحذف ينتقلان', async () => {
+    const id = one.add('من الأول');
+    two.add('من الثاني');
+    expect(await one.start()).toBeNull();
+    expect(await two.start()).toBeNull();
+    await one.sync();
+    expect(one.titles()).toEqual(['من الأول', 'من الثاني']);
+    expect(two.titles()).toEqual(one.titles());
+    two.store.append(id, { role: 'assistant', text: 'رد' });
+    await two.sync();
+    await one.sync();
+    expect(one.store.getState().convs.find((c) => c.id === id)?.msgs).toHaveLength(2);
+    one.store.removeConv(id);
+    await one.sync();
+    await two.sync();
+    expect(two.titles()).toEqual(['من الثاني']);
+    expect(rows().filter((r) => r.data?.includes('من الأول'))).toHaveLength(0);
+  });
+  it('75 محادثة تنتقل كلها على دفعات', async () => {
+    for (let i = 0; i < 75; i++) one.add(`م${i}`);
+    await one.start();
+    await two.start();
+    expect(two.titles()).toHaveLength(75);
+  });
+  it('رسالة تُكتب أثناء الإرسال لا تضيع', async () => {
+    const id = one.add('س');
+    await one.start();
+    one.store.append(id, { role: 'user', text: '2' });
+    const p = one.sync();
+    one.store.append(id, { role: 'user', text: '3' });
+    await p;
+    await one.sync();
+    await two.start();
+    expect(two.store.getState().convs[0]?.msgs).toHaveLength(3);
+  });
+  it('لا شيء يُحفظ دون تفعيل، والمجاني يُرفض', async () => {
+    one.add('خاص');
+    await one.sync();
+    expect(rows()).toHaveLength(0);
+    const free = await device(C);
+    expect(await free.start()).toContain('للمشتركين');
+  });
+  it('الحذف من الخادم يُبقي نسخ الجهاز، والحفظ من جديد يصل إلى الآخر', async () => {
+    one.add('أ');
+    await one.start();
+    await two.start();
+    await one.wipe();
+    expect(rows()).toHaveLength(0);
+    expect(one.titles()).toEqual(['أ']);
+    one.add('ب');
+    await one.start();
+    await two.sync();
+    expect(two.titles()).toEqual(['أ', 'ب']);
+  });
+  it('الانتقال إلى اشتراك آخر لا يخلط المحادثات', async () => {
+    one.add('أ');
+    await one.start();
+    await activate(ctx('ai/activate', A, { code: await newSub() }));
+    one.add('ب');
+    expect(await one.sync()).toContain('تغيّر الاشتراك');
+    expect(rows()).toHaveLength(1);
+  });
+  it('مدخلات خاطئة وتنظيف المنتهي', async () => {
+    for (const push of [[{ id: '../x', at: 1, data: null }], [{ id: 'a', at: 'x', data: null }], [{ id: 'a', at: 1, data: 'x'.repeat(200_001) }], Array(11).fill({ id: 'a', at: 1, data: null })])
+      expect((await sync(ctx('ai/sync', A, { push }))).status).toBe(400);
+    db.raw.exec("INSERT INTO ai_subs (id, ts, code, plan, starts, ends) VALUES (77, 1, 'old', 'm1', 1, 2); INSERT INTO ai_convs VALUES (77, 'z', 1, 1, '{}')");
+    await sync(ctx('ai/sync', A, {}));
+    await Promise.all(jobs);
+    expect(rows()).toHaveLength(0);
   });
 });
 

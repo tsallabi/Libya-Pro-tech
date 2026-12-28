@@ -4,6 +4,7 @@ import { LESSONS, PATHS, nextLesson } from '../content/lessons';
 import { clearConvs, resetProgress } from '../lib/store';
 import { FREE, PLANS, SUB } from '../lib/plans';
 import { activate, deactivate, refreshQuota, useQuota } from '../lib/quota';
+import { startSync, stopSync, useSyncOn, wipeSync } from '../lib/sync';
 import { useStore } from '../lib/use-store';
 import { Progress } from './home';
 
@@ -14,6 +15,7 @@ export function Me() {
   const n = LESSONS.filter((l) => s.done.includes(l.slug)).length;
   const next = nextLesson(s.done);
   const quota = useQuota();
+  const synced = useSyncOn();
   const run = () => {
     if (ask === 'convs') { clearConvs(); setSaid('حُذفت كل المحادثات.'); }
     else { resetProgress(); setSaid('عاد التقدّم إلى البداية.'); }
@@ -34,12 +36,13 @@ export function Me() {
           {quota?.closed && <p className="err">{quota.closed}</p>}
           <Plan />
           <h2 className="h">بياناتك</h2>
-          <p className="mut">تقدّمك ومحادثاتك محفوظة في هذا المتصفح فقط. إذا فتحت التطبيق من جهاز آخر فلن تجدها.{quota?.live && ' عند الإرسال يصل نص رسالتك إلى خدمة Claude لكتابة الرد.'} نحفظ في موقعنا عدد رسائلك فقط، لا نصّها.</p>
+          <p className="mut">{synced ? 'تقدّمك محفوظ في هذا المتصفح، ومحادثاتك محفوظة هنا وعلى خادمنا.' : 'تقدّمك ومحادثاتك محفوظة في هذا المتصفح فقط. إذا فتحت التطبيق من جهاز آخر فلن تجدها.'}{quota?.live && ' عند الإرسال يصل نص رسالتك إلى خدمة Claude لكتابة الرد.'}{!synced && ' نحفظ في موقعنا عدد رسائلك فقط، لا نصّها.'}</p>
+          {quota?.plan === 'sub' && <Sync />}
           <button className="soft" disabled={!s.convs.length} onClick={() => { setAsk('convs'); setSaid(''); }}>حذف كل محادثاتي ({s.convs.length})</button>
           <button className="soft" disabled={!n} onClick={() => { setAsk('done'); setSaid(''); }}>إعادة الدروس من البداية</button>
           {ask && (
             <div className="warn" role="alertdialog" aria-label="تأكيد">
-              <p>{ask === 'convs' ? 'ستُحذف كل المحادثات نهائياً. يبقى تقدّمك في الدروس.' : 'سيعود تقدّمك إلى الصفر. تبقى محادثاتك.'}</p>
+              <p>{ask === 'convs' ? synced ? 'ستُحذف كل المحادثات من هذا الجهاز ومن الخادم ومن جهازك الآخر. يبقى تقدّمك في الدروس.' : 'ستُحذف كل المحادثات نهائياً. يبقى تقدّمك في الدروس.' : 'سيعود تقدّمك إلى الصفر. تبقى محادثاتك.'}</p>
               <div className="acts"><button className="btn thin" onClick={run}>تأكيد</button><button className="link" onClick={() => setAsk(null)}>إلغاء</button></div>
             </div>
           )}
@@ -52,6 +55,33 @@ export function Me() {
         <a className="link" href="/academy.html">افتح أكاديمية ليبيا برو</a>
         <p className="mut">هذا التطبيق من <a className="link" href="/">ليبيا برو للتقنية</a>.</p>
       </section>
+    </div>
+  );
+}
+
+function Sync() {
+  const on = useSyncOn();
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState('');
+  const run = async (f: () => Promise<string | null>, done: string) => { setBusy(true); setNote((await f()) ?? done); setBusy(false); };
+  return (
+    <div className="empty stack">
+      <b>حفظ المحادثات على جهازيك</b>
+      {on ? (
+        <>
+          <p>مفعّل على هذا الجهاز. فعّله على جهازك الآخر لتظهر المحادثات هناك. نحذفها من الخادم بعد 90 يوماً من انتهاء الاشتراك.</p>
+          <div className="acts">
+            <button className="link" disabled={busy} onClick={() => { stopSync(); setNote('توقف الحفظ على هذا الجهاز. النسخ السابقة باقية على الخادم.'); }}>إيقاف على هذا الجهاز</button>
+            <button className="link" disabled={busy} onClick={() => void run(wipeSync, 'حُذفت النسخ من الخادم. محادثاتك باقية على هذا الجهاز.')}>إيقاف وحذف النسخ من الخادم</button>
+          </div>
+        </>
+      ) : (
+        <>
+          <p>تُحفظ محادثاتك على خادمنا. من يستعمل رمز اشتراكك يستطيع رؤيتها، فلا تفعّله إذا أعطيت الرمز لغيرك.</p>
+          <button className="btn thin" disabled={busy} onClick={() => void run(startSync, 'حُفظت محادثاتك.')}>{busy ? 'جارٍ الحفظ…' : 'فعّل الحفظ'}</button>
+        </>
+      )}
+      <p role="status" className="note">{note}</p>
     </div>
   );
 }

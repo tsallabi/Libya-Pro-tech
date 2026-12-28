@@ -12,6 +12,7 @@ import { Shell } from './components/shell';
 import { Subscribe } from './components/subscribe';
 import { findLesson } from './content/lessons';
 import { refreshQuota } from './lib/quota';
+import { watchSync } from './lib/sync';
 import { useRoute } from './router';
 
 const APP = 'ليبيا برو AI';
@@ -32,5 +33,6 @@ function App() {
 }
 
 void refreshQuota();
+watchSync();
 addEventListener('online', () => void refreshQuota());
 createRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictMode>);

@@ -43,6 +43,7 @@ function Buy() {
           <ul className="gets">
             <li>{SUB.perDay} رسالة يومياً بدل {FREE.perDay}، وحتى {SUB.perMonth.toLocaleString('en')} في الشهر.</li>
             <li>{SUB.advPerMonth} رسالة متقدمة شهرياً للمهام الصعبة.</li>
+            <li>حفظ محادثاتك لتجدها على جهازيك، إذا فعّلته من «حسابي».</li>
             <li>كل مسارات الدروس الجديدة عند صدورها.</li>
             <li>يعمل على جهازين بالرمز نفسه.</li>
           </ul>
