@@ -15,14 +15,13 @@ const r = await build({
   entryPoints: ['src/main.tsx'],
   bundle: true, minify: true, format: 'esm', target: ['es2022', 'safari17.5'], jsx: 'automatic',
   define: { 'process.env.NODE_ENV': '"production"' },
-  loader: { '.woff2': 'file' },
+  external: ['/assets/fonts/*'],
   outdir: join(out, 'assets'), entryNames: '[name]-[hash]', assetNames: '[name]-[hash]', publicPath: '/ai/assets',
   metafile: true, legalComments: 'none',
 });
 const files = Object.keys(r.metafile.outputs).map((f) => basename(f));
 const js = files.find((f) => f.endsWith('.js'));
 const css = files.find((f) => f.endsWith('.css'));
-const font = files.find((f) => f.includes('arabic') && f.endsWith('.woff2'));
 
 // عناوين الصفحات من ملف الدروس نفسه
 const tmp = join(app, 'node_modules', '.lessons.mjs');
@@ -39,14 +38,14 @@ const page = (file, title, about = ABOUT) => writeFileSync(join(out, file), `<!D
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>${esc(title ? `${title} | ${APP}` : APP)}</title>
 <meta name="description" content="${esc(about)}">
-<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#0c1820" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f3f5f9">
 <meta name="format-detection" content="telephone=no">
 <link rel="icon" href="/ai/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/ai/apple-icon.png">
 <link rel="manifest" href="/ai/manifest.webmanifest">
-<link rel="preload" href="/ai/assets/${font}" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/assets/fonts/cairo-arabic-400-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/ai/assets/${css}">
+<script src="/ai/old.js"></script>
 <script type="module" src="/ai/assets/${js}"></script>
 </head>
 <body>

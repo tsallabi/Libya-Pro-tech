@@ -13,10 +13,12 @@ export const Icon = ({ name }: { name: IconName }) => (
     <path d={PATHS[name]} />
   </svg>
 );
+/** علامة الموقع (assets/favicon.svg) داخل فقاعة محادثة. */
 export const Logo = () => (
-  <svg width="30" height="34" viewBox="0 0 28 32" aria-hidden="true">
-    <path d="M1 31V14a13 13 0 0 1 26 0v17z" fill="#0a62a3" />
-    <path d="M7 25V15a7 7 0 0 1 14 0v6h-9z" fill="#fff" />
-    <circle cx="14" cy="15" r="2.4" fill="#c9185f" />
+  <svg width="34" height="34" viewBox="0 0 32 32" aria-hidden="true">
+    <rect width="32" height="32" rx="8" fill="#0B0B0C"/>
+    <path d="M12 7h8a5 5 0 0 1 5 5v7a5 5 0 0 1-5 5h-6.5L9 27.5V23.4A5 5 0 0 1 7 19v-7a5 5 0 0 1 5-5z" fill="none" stroke="rgba(255,255,255,.4)" strokeWidth="1.6" strokeLinejoin="round"/>
+    <path d="M11.8 11v8.8h4.2v-3.7h4.2" fill="none" stroke="#fff" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"/>
+    <circle cx="20.2" cy="16.1" r="1.7" fill="#fff"/>
   </svg>
 );

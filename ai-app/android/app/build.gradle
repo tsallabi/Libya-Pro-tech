@@ -1,0 +1,39 @@
+plugins { id 'com.android.application' }
+
+// مفتاح التوقيع لا يُحفظ في المستودع أبداً: يأتي من متغيرات البيئة. انظر ../README.md
+def ks = System.getenv('LPAI_KEYSTORE')
+
+android {
+    namespace 'com.libyaprotech.ai'
+    compileSdk 36
+    buildToolsVersion '36.0.0'
+    defaultConfig {
+        applicationId 'com.libyaprotech.ai'
+        minSdk 24
+        targetSdk 36
+        versionCode 1
+        versionName '1.0'
+
+    }
+    signingConfigs {
+        release {
+            if (ks) {
+                storeFile file(ks)
+                storePassword System.getenv('LPAI_KEYSTORE_PASS')
+                keyAlias 'libyapro-ai'
+                keyPassword System.getenv('LPAI_KEYSTORE_PASS')
+            }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
+            if (ks) signingConfig signingConfigs.release
+        }
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}
+
+dependencies { implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.7.4' }

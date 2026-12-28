@@ -128,7 +128,7 @@ console.log(`نصوص فريدة: ${new Set(all).size}`);
 await translateAll(all);
 
 const T = s => { const k = s.trim(); return map[k] != null ? s.replace(k, map[k]) : s; };
-const LINK_SKIP = /^\/(assets|data|api|admin|brand|en)\b|\.(pdf|png|jpe?g|webp|svg|mp4|xml|txt)$/i;
+const LINK_SKIP = /^\/(assets|data|api|admin|brand|en|ai)\b|\.(pdf|png|jpe?g|webp|svg|mp4|xml|txt)$/i;
 const toEn = href => {
   if (!href || /^(https?:|mailto:|tel:|#|javascript:)/.test(href)) return href;
   if (href.startsWith('/')) return LINK_SKIP.test(href) ? href : '/en' + href;

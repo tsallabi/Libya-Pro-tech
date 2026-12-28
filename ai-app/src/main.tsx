@@ -1,6 +1,5 @@
 import { StrictMode, useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
-import '@fontsource-variable/readex-pro/wght.css';
 import './app.css';
 import { Chat } from './components/chat';
 import { Home } from './components/home';

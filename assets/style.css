@@ -574,6 +574,13 @@ html.reg-open{overflow:hidden}
 .sc-strip figure{margin:0;flex:0 0 clamp(108px,12vw,140px);scroll-snap-align:start}
 .sc-strip img{display:block;width:100%;height:auto;aspect-ratio:1080/1920;object-fit:cover;border-radius:14px;background:#1b1d22;border:1px solid rgba(255,255,255,.1)}
 .sc-strip figcaption{font-size:12px;color:rgba(255,255,255,.6);text-align:center;padding-top:6px}
+.ai-home .ai-how{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.ai-how>div{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);border-radius:16px;padding:20px 22px}
+.ai-how h3{font-size:18px;color:#fff;margin-bottom:8px}
+.ai-how ol{margin:0;padding-inline-start:20px;color:rgba(255,255,255,.8);font-size:15px}
+.ai-how li{margin-bottom:4px}
+.ai-how p{font-size:13px;color:rgba(255,255,255,.6);margin-top:8px}
+@media (max-width:760px){.ai-home .ai-how{grid-template-columns:1fr}}
 @media (max-width:760px){.showcase{grid-template-columns:1fr}.sc-phone{max-width:240px}.sc-body{text-align:start}}
 
 /* ===== جلسة التحليل المجانية ===== */
