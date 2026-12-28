@@ -1,7 +1,7 @@
 import { Link, go, replaceQuietly, useRoute } from '../router';
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { findLesson, nextLesson } from '../content/lessons';
-import { coach, privacyWarning, words } from '../lib/coach';
+import { coachTurn, privacyWarning, words } from '../lib/coach';
 import { append, complete, createConv, getState, removeConv, setMode, type Mode, type Msg } from '../lib/store';
 import type { Tier } from '../lib/plans';
 import { refreshQuota, useQuota } from '../lib/quota';
@@ -91,7 +91,9 @@ function Room({ c, l, q }: { c: string | null; l: string | null; q: string | nul
     const now = getState().convs.find((x) => x.id === cid);
     const extra: Msg[] = [{ role: 'assistant', text: got.trim() }];
     const le = findLesson(cv.lesson);
-    if ((now?.mode ?? cv.mode) === 'coach') extra.push({ role: 'tip', ...coach(asked, le?.exercise.wants) });
+    const before = turns.at(-2);
+    const tip = coachTurn(asked, before?.role === 'assistant' ? before.content : null, le?.exercise.wants);
+    if (tip && (now?.mode ?? cv.mode) === 'coach') extra.push({ role: 'tip', ...tip });
     append(cid, ...extra);
     if (le && !ctl.signal.aborted && words(asked) >= 3 && !privacyWarning(asked)) complete(le.slug);
   }

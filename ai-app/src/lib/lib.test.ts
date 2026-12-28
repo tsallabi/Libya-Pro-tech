@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { LESSONS, PATHS, nextLesson } from '../content/lessons';
-import { coach, privacyWarning } from './coach';
+import { coach, coachTurn, privacyWarning } from './coach';
 
 describe('الدروس', () => {
   it('الأعداد تطابق الخطة', () => {
@@ -35,6 +35,16 @@ describe('المدرّب', () => {
     expect(coach('اكتبها بأُسْلُوب ودود', ['tone']).next).toBeNull();
     expect(coach('اكتبها باسلوب ودود', ['tone']).next).toBeNull();
   });
+  const AD = 'تخفيض 20% على كل الملابس في طرابلس.';
+  it.each(['اجعله أقصر، واذكر كلمة طرابلس', 'اختصره', 'ترجمها إلى الإنجليزية', 'أضف رقم الهاتف', 'طيب، اكتبه بلهجة ليبية', 'السطر الثاني طويل', 'اشرح لي أكثر', 'لماذا؟', 'أعد كتابته بأسلوب رسمي'])(
+    'متابعة لا تُطلب منها تفاصيل: %s', (t) => expect(coachTurn(t, AD)).toEqual({ good: [expect.stringContaining('الرد السابق')], next: null }));
+  it.each(['حسّنه', 'غيّره', 'لم يعجبني', 'أعد كتابته', 'مرة أخرى'])(
+    'تعديل غامض: %s', (t) => expect(coachTurn(t, AD)?.next).toContain('ما الذي تريد تغييره'));
+  it.each(['شكراً', 'تمام، بارك الله فيك', 'نعم'])('بلا ملاحظة: %s', (t) => expect(coachTurn(t, AD)).toBeNull());
+  it('جواب قصير عن سؤال المساعد بلا ملاحظة', () => expect(coachTurn('محل ملابس نسائية', 'ما نوع محلك؟')).toBeNull());
+  it.each(['اكتب إعلان', 'ترجمة كلمة كتاب', 'لماذا السماء زرقاء؟', 'غيرت سيارتي', 'كيف أتعلم البرمجة'])(
+    'سؤال جديد داخل المحادثة يُقيّم كالمعتاد: %s', (t) => expect(coachTurn(t, AD)).toEqual(coach(t)));
+  it('أول رسالة تُقيّم كالمعتاد', () => expect(coachTurn('اجعله أقصر', null)).toEqual(coach('اجعله أقصر')));
   it('يقترح خطوة واحدة فقط', () => {
     expect(coach('اكتب إعلان')).toEqual({ good: [], next: expect.stringContaining('تفصيلاً') });
   });
