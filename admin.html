@@ -237,12 +237,14 @@
         <span class="adm-ok" id="ai-new-ok" hidden></span>
       </form>
       <div class="adm-card"><h2>المشتركون</h2><div class="adm-scroll" id="ai-subs"></div></div>
+      <div class="adm-card"><h2>طلبات لم يكتمل دفعها</h2><p class="mut">إذا وصلك المبلغ ولم يكتمل الطلب وحده، أكّده هنا فيصل الرمز إلى صفحة المشترك.</p><div class="adm-scroll" id="ai-orders"></div></div>
       <form class="adm-card adm-form" id="ai-caps">
-        <h2>سقف المصروف على Claude (بالدولار)</h2>
+        <h2>البيع وسقف المصروف على Claude (بالدولار)</h2>
         <p class="mut">عند بلوغ السقف تتوقف الردود وحدها ولا يُصرف أي مبلغ إضافي. ضع 0 لإيقاف حصة فوراً.</p>
         <label>المستخدمون المجانيون في الشهر<input name="ai_cap_free" type="number" min="0" step="any" dir="ltr" required></label>
         <label>المستخدمون المجانيون في اليوم الواحد<input name="ai_cap_free_day" type="number" min="0" step="any" dir="ltr" required></label>
         <label>المشتركون في الشهر<input name="ai_cap_subs" type="number" min="0" step="any" dir="ltr" required></label>
+        <label>بيع الاشتراك للزوار<select name="ai_sales"><option value="0">مغلق: لا يظهر زر الاشتراك</option><option value="1">مفتوح</option></select></label>
         <label>يوم تجديد اشتراكك في Claude <small class="mut">(من 1 إلى 31، يبدأ منه الشهر)</small><input name="ai_cycle_day" type="number" min="1" max="31" step="1" dir="ltr" required></label>
         <button class="btn btn-gold" type="submit">حفظ</button>
         <span class="adm-ok" id="ai-caps-ok" hidden></span>
@@ -303,6 +305,6 @@
 
 <script src="/assets/admin.js?v=202611212256"></script>
 <script src="/assets/admin-academy.js?v=202611212256"></script>
-<script src="/assets/admin-ai.js?v=202611212256"></script>
+<script src="/assets/admin-ai.js?v=202612281706"></script>
 </body>
 </html>

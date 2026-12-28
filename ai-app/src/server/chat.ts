@@ -23,7 +23,7 @@ function turns(v: unknown): ChatTurn[] | null {
 }
 
 /** بصمة يومية لعنوان الشبكة: لا يُحفظ العنوان نفسه. */
-async function ipHash(req: Request, now: number): Promise<string> {
+export async function ipHash(req: Request, now: number): Promise<string> {
   const ip = req.headers.get('cf-connecting-ip') ?? '';
   const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${ip}|${dayKey(now)}`));
   return [...new Uint8Array(h, 0, 8)].map((b) => b.toString(16).padStart(2, '0')).join('');

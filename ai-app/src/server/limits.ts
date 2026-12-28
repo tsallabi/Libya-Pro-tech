@@ -23,10 +23,10 @@ export function cycleStart(ts: number, renews: number): string {
 }
 
 /** بالدولار، ويوم التجديد. تُعدّل من لوحة الإدارة. */
-export const CAPS = { ai_cap_free: 120, ai_cap_free_day: 8, ai_cap_subs: 60, ai_cycle_day: 1 };
+export const CAPS = { ai_cap_free: 120, ai_cap_free_day: 8, ai_cap_subs: 60, ai_cycle_day: 1, ai_sales: 0 };
 export type Caps = typeof CAPS;
 export async function caps(db: Db): Promise<Caps> {
-  const { results } = await db.prepare("SELECT key, value FROM settings WHERE key LIKE 'ai_c%'").all<{ key: string; value: string }>();
+  const { results } = await db.prepare("SELECT key, value FROM settings WHERE key LIKE 'ai_%'").all<{ key: string; value: string }>();
   const out = { ...CAPS };
   for (const { key, value } of results) if (key in CAPS && Number.isFinite(Number(value))) out[key as keyof Caps] = Number(value);
   return out;
@@ -134,5 +134,6 @@ export async function quota(db: Db, w: Who, live: boolean, now: number): Promise
     ends: w.sub?.ends ?? null,
     closed: shut ? why(shut, w) : left('month') <= 0 ? WHY.month : null,
     live,
+    sales: c.ai_sales === 1,
   };
 }

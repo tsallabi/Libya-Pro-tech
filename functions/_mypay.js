@@ -17,7 +17,8 @@ export async function config(env) {
   const clientSecret = await g("mypay_client_secret", "MYPAY_CLIENT_SECRET");
   const webhookSecret = await g("mypay_webhook_secret", "MYPAY_WEBHOOK_SECRET");
   const sandbox = ((await getSetting(env, "mypay_sandbox")) || env.MYPAY_SANDBOX || "") === "1";
-  return { clientId, clientSecret, webhookSecret, sandbox, base: sandbox ? SANDBOX : PROD, ready: !!(clientId && clientSecret) };
+  return { clientId, clientSecret, webhookSecret, sandbox, base: env.MYPAY_BASE || (sandbox ? SANDBOX : PROD), // MYPAY_BASE: بوابة بديلة للتجربة المحلية فقط
+    ready: !!(clientId && clientSecret) };
 }
 
 /* رقم ليبي بالصيغة الوحيدة التي تقبلها البوابة 09XXXXXXXX، أو null (لا تخمين: رقم خاطئ يرسل رسالة التأكيد لغريب) */

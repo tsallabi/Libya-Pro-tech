@@ -8,6 +8,8 @@ export interface Stmt {
 }
 export interface Db {
   prepare(sql: string): Stmt;
+  /** تُنفَّذ كلها معاً أو لا يُنفَّذ منها شيء. */
+  batch(list: Stmt[]): Promise<unknown>;
 }
 export type Env = { DB: Db; ANTHROPIC_API_KEY?: string; ANTHROPIC_BASE_URL?: string };
 export type Ctx = { request: Request; env: Env; waitUntil(p: Promise<unknown>): void };

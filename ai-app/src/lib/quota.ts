@@ -7,11 +7,15 @@ const subs = new Set<() => void>();
 const set = (v: Quota) => { q = v; subs.forEach((f) => f()); };
 
 export async function refreshQuota(): Promise<void> {
-  try {
-    const r = await fetch('/api/ai/me');
-    if (r.ok) set((await r.json()) as Quota);
-  } catch {
-    // دون اتصال: نُبقي آخر حصة معروفة، والخادم يتحقق عند الإرسال.
+  // الشبكة قد تتعثر لحظة: ثلاث محاولات، ثم محاولة عند عودة الاتصال (main.tsx)
+  for (const wait of [1000, 3000, 0]) {
+    try {
+      const r = await fetch('/api/ai/me');
+      if (r.ok) return set((await r.json()) as Quota);
+    } catch {
+      // دون اتصال: نُبقي آخر حصة معروفة، والخادم يتحقق عند الإرسال.
+    }
+    if (wait) await new Promise((f) => setTimeout(f, wait));
   }
 }
 

@@ -6,13 +6,14 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import type { Quota } from '../lib/plans';
 import { cost, trim } from './claude';
 import type { Bind, Db, Env, Stmt } from './db';
-import { activate, adminPost, chat, me } from './index';
+import { createHmac } from 'node:crypto';
+import { activate, adminPost, chat, me, payBack, payHook, payNew, payState } from './index';
 import { cycleStart, dayKey, dayStart, hold, type Who } from './limits';
 
 /** قاعدة SQLite حقيقية بواجهة D1، ومعها ملف الجداول نفسه الذي يُنشر. */
 function d1(): Db & { raw: DatabaseSync } {
   const raw = new DatabaseSync(':memory:');
-  raw.exec('CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)');
+  raw.exec(readFileSync(new URL('../../../db/schema.sql', import.meta.url), 'utf8'));
   raw.exec(readFileSync(new URL('../../../db/ai.sql', import.meta.url), 'utf8'));
   const stmt = (sql: string, v: Bind[] = []): Stmt => ({
     bind: (...x) => stmt(sql, x),
@@ -23,7 +24,14 @@ function d1(): Db & { raw: DatabaseSync } {
       return { meta: { changes: Number(r.changes), last_row_id: Number(r.lastInsertRowid) } };
     },
   });
-  return { raw, prepare: (sql) => stmt(sql) };
+  return {
+    raw,
+    prepare: (sql) => stmt(sql),
+    batch: async (list) => {
+      raw.exec('BEGIN');
+      try { for (const x of list) await x.run(); raw.exec('COMMIT'); } catch (e) { raw.exec('ROLLBACK'); throw e; }
+    },
+  };
 }
 
 let db: ReturnType<typeof d1>;
@@ -163,9 +171,100 @@ describe('المشترك', () => {
     expect((await q(A)).plan).toBe('free');
   });
   it('السقف لا يقبل قيمة فارغة أو سالبة', async () => {
-    const v = { action: 'caps', ai_cap_free: 1, ai_cap_free_day: 1, ai_cap_subs: 1, ai_cycle_day: 5 };
-    for (const x of [{ ai_cap_free: '' }, { ai_cap_subs: -1 }, { ai_cycle_day: 32 }]) expect((await adminPost(ctx('admin/ai', null, { ...v, ...x }))).status).toBe(400);
+    const v = { action: 'caps', ai_cap_free: 1, ai_cap_free_day: 1, ai_cap_subs: 1, ai_cycle_day: 5, ai_sales: 0 };
+    for (const x of [{ ai_cap_free: '' }, { ai_cap_subs: -1 }, { ai_cycle_day: 32 }, { ai_sales: 2 }]) expect((await adminPost(ctx('admin/ai', null, { ...v, ...x }))).status).toBe(400);
     expect((await adminPost(ctx('admin/ai', null, v))).status).toBe(200);
+  });
+});
+
+describe('الدفع', () => {
+  const form = { plan: 'm1', name: 'سالم', phone: '0912345678' };
+  let gate: 'ok' | 'down';
+  let sent: Record<string, string>;
+  beforeEach(() => {
+    gate = 'ok';
+    db.raw.exec("INSERT INTO settings VALUES ('ai_sales','1'),('mypay_client_id','a'),('mypay_client_secret','b'),('mypay_webhook_secret','sec'),('whatsapp_academy','+218 91')");
+    vi.stubGlobal('fetch', async (u: string, i: { body: string }) => {
+      if (gate === 'down') return new Response('x', { status: 500 });
+      if (u.endsWith('/token')) return Response.json({ data: { access_token: 't' } });
+      sent = JSON.parse(i.body) as Record<string, string>;
+      return Response.json({ data: { payment_url: 'https://pay/x', token: 'tok' } });
+    });
+    return () => vi.unstubAllGlobals();
+  });
+  const buy = async (uid = A, more: object = {}) => (await (await payNew(ctx('ai/pay', uid, { ...form, ...more }))).json()) as { order: string; url?: string; error?: string };
+  const hook = async (order: string, event = 'payment.success', secret = 'sec') => {
+    const raw = JSON.stringify({ custom: `ai-${order}`, event, amount: '50.00' });
+    return (await payHook(ctx('ai/pay/webhook', null, raw, '1', { 'x-mypay-signature': createHmac('sha256', secret).update(raw).digest('hex') }))).status;
+  };
+  const state = async (order: string) => (await (await payState(ctx(`ai/pay?order=${order}`, null))).json()) as { status: string; code?: string; ends: number; method?: string; whatsapp?: string };
+  const subs = () => db.raw.prepare('SELECT * FROM ai_subs').all() as { ends: number; code: string; amount: number }[];
+
+  it('الدفع يفعّل الجهاز مرة واحدة حتى لو تكرر الإشعار', async () => {
+    const o = await buy();
+    expect(o.url).toBe('https://pay/x');
+    expect(sent).toMatchObject({ amount: '50.00', currency: 'LYD', custom: `ai-${o.order}`, phone: '0912345678', webhook_url: 'http://x/api/ai/pay/webhook' });
+    expect((await state(o.order)).status).toBe('pending');
+    expect((await q(A)).plan).toBe('free');
+    expect(await Promise.all([hook(o.order), hook(o.order), hook(o.order)])).toEqual([200, 200, 200]);
+    expect(subs()).toHaveLength(1);
+    expect((await state(o.order)).code).toBe(subs()[0]?.code);
+    expect(await q(A)).toMatchObject({ plan: 'sub', left: 100 });
+    expect(Math.round((subs()[0]!.ends - Date.now()) / 86_400_000)).toBe(30);
+  });
+  it('توقيع خاطئ أو طلب مجهول لا يفعّل شيئاً', async () => {
+    const o = await buy();
+    expect(await hook(o.order, 'payment.success', 'wrong')).toBe(401);
+    expect(await hook('0'.repeat(32))).toBe(202);
+    expect(subs()).toHaveLength(0);
+  });
+  it('رابط العودة وحده لا يثبت الدفع', async () => {
+    const o = await buy();
+    expect(payBack(ctx(`ai/pay/return?order=${o.order}`, A)).headers.get('location')).toBe(`http://x/ai/subscribe?order=${o.order}`);
+    expect((await state(o.order)).status).toBe('pending');
+  });
+  it('التجديد يمدّد الاشتراك نفسه', async () => {
+    await hook((await buy()).order);
+    await hook((await buy(A, { plan: 'm3' })).order);
+    expect(subs()).toHaveLength(1);
+    expect(Math.round((subs()[0]!.ends - Date.now()) / 86_400_000)).toBe(120);
+    expect(subs()[0]?.amount).toBe(170);
+  });
+  it('التجديد بعد الانتهاء يبدأ من اليوم', async () => {
+    await hook((await buy()).order);
+    db.raw.exec('UPDATE ai_subs SET starts = 1, ends = 2');
+    await hook((await buy()).order);
+    expect(Math.round((subs()[0]!.ends - Date.now()) / 86_400_000)).toBe(30);
+    expect(await q(A)).toMatchObject({ plan: 'sub', left: 100 });
+  });
+  it('فشل ثم نجاح: النجاح يفعّل، وفشل متأخر لا يلغي المدفوع', async () => {
+    const o = await buy();
+    await hook(o.order, 'payment.failed');
+    expect((await state(o.order)).status).toBe('failed');
+    await hook(o.order);
+    await hook(o.order, 'payment.failed');
+    expect((await state(o.order)).status).toBe('paid');
+  });
+  it('تعطل ماي باي: الطلب يُحفظ ويؤكده المدير مرة واحدة', async () => {
+    gate = 'down';
+    const o = await buy();
+    expect(o.url).toBeUndefined();
+    expect(await state(o.order)).toMatchObject({ method: 'manual', whatsapp: '21891' });
+    const paid = async () => (await adminPost(ctx('admin/ai', null, { action: 'paid', id: o.order }))).status;
+    expect([await paid(), await paid()]).toEqual([200, 409]);
+    expect((await q(A)).plan).toBe('sub');
+  });
+  it('دون سر الإشعار لا نفتح دفعاً لا يمكن تأكيده', async () => {
+    db.raw.exec("DELETE FROM settings WHERE key = 'mypay_webhook_secret'");
+    expect((await buy()).url).toBeUndefined();
+  });
+  it('البيع المغلق والمدخلات الخاطئة وكثرة الطلبات', async () => {
+    expect((await buy(A, { phone: '123' })).error).toContain('هاتف');
+    expect((await buy(A, { plan: 'x' })).error).toBeTruthy();
+    for (let i = 0; i < 10; i++) await buy();
+    expect((await buy()).error).toContain('طلبات كثيرة');
+    db.raw.exec("UPDATE settings SET value = '0' WHERE key = 'ai_sales'");
+    expect((await buy(B)).error).toContain('غير متاح');
   });
 });
 

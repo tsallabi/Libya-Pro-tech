@@ -9,6 +9,7 @@ import { LessonPage } from './components/lesson-page';
 import { Me } from './components/me';
 import { NotFound } from './components/not-found';
 import { Shell } from './components/shell';
+import { Subscribe } from './components/subscribe';
 import { findLesson } from './content/lessons';
 import { refreshQuota } from './lib/quota';
 import { useRoute } from './router';
@@ -23,6 +24,7 @@ function App() {
     : path === '/lessons' ? ['الدروس', <LessonList />]
     : lesson ? [lesson.title, <LessonPage lesson={lesson} />]
     : path === '/chat' ? ['الدردشة', <Chat />]
+    : path === '/subscribe' ? ['الاشتراك', <Subscribe />]
     : path === '/me' ? ['حسابي', <Me />]
     : ['الصفحة غير موجودة', <NotFound />];
   useEffect(() => { document.title = title ? `${title} | ${APP}` : APP; }, [title]);
@@ -30,4 +32,5 @@ function App() {
 }
 
 void refreshQuota();
+addEventListener('online', () => void refreshQuota());
 createRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictMode>);

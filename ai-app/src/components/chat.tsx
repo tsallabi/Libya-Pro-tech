@@ -153,6 +153,7 @@ function Room({ c, l, q }: { c: string | null; l: string | null; q: string | nul
           {quota?.plan === 'sub' && (
             <label className="adv"><input type="checkbox" checked={adv} disabled={!quota.advLeft} onChange={(e) => setWantAdv(e.target.checked)} /> رد متقدم للمهام الصعبة، بقي {quota.advLeft}</label>
           )}
+          {quota?.sales && quota.ends && quota.ends - Date.now() < 5 * 86_400_000 && <p className="demo">ينتهي اشتراكك قريباً. <Link className="link" href="/subscribe">جدّده</Link></p>}
           {quota && !quota.live && <p className="demo">وضع تجريبي: الردود جاهزة، والملاحظات فعلية.</p>}
         </div>
         <div className="log">
@@ -196,7 +197,7 @@ function Room({ c, l, q }: { c: string | null; l: string | null; q: string | nul
               : <button className="btn thin" disabled={!text.trim()}>إرسال</button>}
           </form>
         ) : (
-          <p className="full" role="status">{quota?.closed ?? 'وصلت إلى حد رسائل اليوم. يتجدد بعد منتصف الليل، والدروس مفتوحة لك.'} <Link className="link" href="/lessons">افتح الدروس</Link></p>
+          <p className="full" role="status">{quota?.closed ?? 'وصلت إلى حد رسائل اليوم. يتجدد بعد منتصف الليل، والدروس مفتوحة لك.'} <Link className="link" href="/lessons">افتح الدروس</Link>{quota?.sales && quota.plan === 'free' && <> أو <Link className="link" href="/subscribe">اشترك لرسائل أكثر</Link></>}</p>
         )}
       </section>
     </div>

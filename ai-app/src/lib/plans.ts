@@ -19,4 +19,6 @@ export type Quota = {
   closed: string | null;
   /** false: الردود تجريبية لأن المفتاح غير مضاف. */
   live: boolean;
+  /** يفتح المدير بيع الاشتراك من لوحة الإدارة. */
+  sales: boolean;
 };
