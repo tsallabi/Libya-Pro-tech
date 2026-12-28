@@ -55,3 +55,12 @@
 
 /assets/video/*
   Cache-Control: public, max-age=604800
+
+
+# تطبيق التعليم /ai/ (يُبنى من ai-app): أسماء ملفاته تتغيّر مع كل بناء
+/ai/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+
+# لا يظهر في محركات البحث قبل الإطلاق: احذف هذا الجزء عند الإطلاق
+/ai/*
+  X-Robots-Tag: noindex
