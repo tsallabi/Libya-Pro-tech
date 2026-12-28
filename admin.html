@@ -35,6 +35,7 @@
       <button data-tab="nl">رسائل المشتركين</button>
       <button data-tab="leads">العملاء المحتملون <b id="leads-badge">0</b></button>
       <button data-tab="academy">الأكاديمية <b id="ac-badge">0</b></button>
+      <button data-tab="ai">تطبيق AI</button>
       <button data-tab="settings">الإعدادات</button>
     </nav>
     <button id="logout" class="adm-ghost">خروج</button>
@@ -221,6 +222,33 @@
       </form>
     </section>
 
+    <!-- تطبيق ليبيا برو AI -->
+    <section data-view="ai" hidden>
+      <div class="adm-kpis" id="ai-kpis"></div>
+      <div class="adm-card"><p id="ai-note"></p></div>
+      <form class="adm-card adm-form" id="ai-new">
+        <h2>اشتراك جديد</h2>
+        <p class="mut">بعد استلام المبلغ، أنشئ الاشتراك وأرسل الرمز للمشترك. يفعّله من صفحة «حسابي» في التطبيق، على جهازين كحد أقصى.</p>
+        <label>الاسم<input name="name" required maxlength="120"></label>
+        <label>الهاتف<input name="phone" dir="ltr" maxlength="40"></label>
+        <label>المدة<select name="plan"></select></label>
+        <label>المبلغ المستلم بالدينار <small class="mut">(فارغ = سعر الخطة)</small><input name="amount" type="number" min="0" step="1" dir="ltr"></label>
+        <button class="btn btn-gold" type="submit">إنشاء الرمز</button>
+        <span class="adm-ok" id="ai-new-ok" hidden></span>
+      </form>
+      <div class="adm-card"><h2>المشتركون</h2><div class="adm-scroll" id="ai-subs"></div></div>
+      <form class="adm-card adm-form" id="ai-caps">
+        <h2>سقف المصروف على Claude (بالدولار)</h2>
+        <p class="mut">عند بلوغ السقف تتوقف الردود وحدها ولا يُصرف أي مبلغ إضافي. ضع 0 لإيقاف حصة فوراً.</p>
+        <label>المستخدمون المجانيون في الشهر<input name="ai_cap_free" type="number" min="0" step="any" dir="ltr" required></label>
+        <label>المستخدمون المجانيون في اليوم الواحد<input name="ai_cap_free_day" type="number" min="0" step="any" dir="ltr" required></label>
+        <label>المشتركون في الشهر<input name="ai_cap_subs" type="number" min="0" step="any" dir="ltr" required></label>
+        <label>يوم تجديد اشتراكك في Claude <small class="mut">(من 1 إلى 31، يبدأ منه الشهر)</small><input name="ai_cycle_day" type="number" min="1" max="31" step="1" dir="ltr" required></label>
+        <button class="btn btn-gold" type="submit">حفظ</button>
+        <span class="adm-ok" id="ai-caps-ok" hidden></span>
+      </form>
+    </section>
+
     <!-- الإعدادات -->
     <section data-view="settings" hidden>
       <form id="contact-form" class="adm-card adm-form">
@@ -275,5 +303,6 @@
 
 <script src="/assets/admin.js?v=202611212256"></script>
 <script src="/assets/admin-academy.js?v=202611212256"></script>
+<script src="/assets/admin-ai.js?v=202611212256"></script>
 </body>
 </html>

@@ -10,6 +10,7 @@ import { Me } from './components/me';
 import { NotFound } from './components/not-found';
 import { Shell } from './components/shell';
 import { findLesson } from './content/lessons';
+import { refreshQuota } from './lib/quota';
 import { useRoute } from './router';
 
 const APP = 'ليبيا برو AI';
@@ -28,4 +29,5 @@ function App() {
   return <Shell path={path}>{page}</Shell>;
 }
 
+void refreshQuota();
 createRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictMode>);

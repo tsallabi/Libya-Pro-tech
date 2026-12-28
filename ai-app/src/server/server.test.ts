@@ -1,0 +1,265 @@
+import { readFileSync } from 'node:fs';
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { DatabaseSync } from 'node:sqlite';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Quota } from '../lib/plans';
+import { cost, trim } from './claude';
+import type { Bind, Db, Env, Stmt } from './db';
+import { activate, adminPost, chat, me } from './index';
+import { cycleStart, dayKey, dayStart, hold, type Who } from './limits';
+
+/** قاعدة SQLite حقيقية بواجهة D1، ومعها ملف الجداول نفسه الذي يُنشر. */
+function d1(): Db & { raw: DatabaseSync } {
+  const raw = new DatabaseSync(':memory:');
+  raw.exec('CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)');
+  raw.exec(readFileSync(new URL('../../../db/ai.sql', import.meta.url), 'utf8'));
+  const stmt = (sql: string, v: Bind[] = []): Stmt => ({
+    bind: (...x) => stmt(sql, x),
+    first: async <T>() => (raw.prepare(sql).get(...v) as T | undefined) ?? null,
+    all: async <T>() => ({ results: raw.prepare(sql).all(...v) as T[] }),
+    run: async () => {
+      const r = raw.prepare(sql).run(...v);
+      return { meta: { changes: Number(r.changes), last_row_id: Number(r.lastInsertRowid) } };
+    },
+  });
+  return { raw, prepare: (sql) => stmt(sql) };
+}
+
+let db: ReturnType<typeof d1>;
+let env: Env;
+let jobs: Promise<unknown>[];
+const A = 'a'.repeat(32);
+const B = 'b'.repeat(32);
+const C = 'c'.repeat(32);
+const ctx = (path: string, uid: string | null, body?: unknown, ip = '1.1.1.1', extra: Record<string, string> = {}) => ({
+  request: new Request(`http://x/api/${path}`, {
+    method: body === undefined ? 'GET' : 'POST',
+    body: body === undefined ? undefined : typeof body === 'string' ? body : JSON.stringify(body),
+    headers: { 'cf-connecting-ip': ip, ...(uid ? { cookie: `lp_ai=${uid}` } : {}), ...extra },
+  }),
+  env,
+  waitUntil: (p: Promise<unknown>) => void jobs.push(p),
+});
+const say = (text = 'سلام', more: object = {}) => ({ messages: [{ role: 'user', content: text }], ...more });
+const ask = async (uid: string | null, more: object = {}, ip?: string) => {
+  const r = await chat(ctx('ai/chat', uid, say('سلام', more), ip));
+  const text = await r.text().catch(() => 'cut');
+  await Promise.all(jobs);
+  return { status: r.status, text };
+};
+const q = async (uid: string): Promise<Quota> => (await me(ctx('ai/me', uid))).json() as Promise<Quota>;
+const fill = (who: string, n: number, more: { tier?: string; ts?: number; micro?: number; pool?: string } = {}) => {
+  const ts = more.ts ?? Date.now();
+  for (let i = 0; i < n; i++)
+    db.raw.prepare("INSERT INTO ai_msgs (ts, day, who, ip, pool, tier, status, micro) VALUES (?,?,?,'z',?,?,'ok',?)").run(ts, dayKey(ts), who, more.pool ?? (who[0] === 's' ? 'subs' : 'free'), more.tier ?? 'basic', more.micro ?? 0);
+};
+const spent = (pool: string) => db.raw.prepare('SELECT COALESCE(SUM(micro),0) m, COALESCE(SUM(n),0) n FROM ai_spend WHERE pool = ?').get(pool) as { m: number; n: number };
+const newSub = async () => ((await (await adminPost(ctx('admin/ai', null, { action: 'create', plan: 'm1', name: 'سالم' }))).json()) as { code: string }).code;
+
+beforeEach(() => {
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  db = d1();
+  env = { DB: db };
+  jobs = [];
+});
+
+describe('التوقيت', () => {
+  it('اليوم يبدأ بمنتصف الليل في ليبيا', () => {
+    expect(dayKey(Date.parse('2026-12-28T21:59:00Z'))).toBe('2026-12-28');
+    expect(dayKey(Date.parse('2026-12-28T22:00:00Z'))).toBe('2026-12-29');
+    expect(new Date(dayStart(Date.parse('2026-12-28T23:00:00Z'))).toISOString()).toBe('2026-12-28T22:00:00.000Z');
+  });
+  it('دورة الرصيد تتبع يوم التجديد حتى في الأشهر القصيرة', () => {
+    const at = (d: string, n: number) => cycleStart(Date.parse(`${d}T12:00:00Z`), n);
+    expect(at('2026-12-28', 1)).toBe('2026-12-01');
+    expect(at('2027-01-10', 15)).toBe('2026-12-15');
+    expect(at('2027-02-28', 31)).toBe('2027-02-28');
+    expect(at('2027-03-30', 31)).toBe('2027-02-28');
+  });
+});
+
+describe('المجاني', () => {
+  it('10 رسائل ثم رفض واضح، ومستخدم آخر لا يتأثر', async () => {
+    for (let i = 0; i < 10; i++) expect((await ask(A)).status).toBe(200);
+    const r = await ask(A);
+    expect(r.status).toBe(429);
+    expect(r.text).toContain('حد رسائل اليوم');
+    expect((await q(A)).left).toBe(0);
+    expect((await q(B)).left).toBe(10);
+  }, 60_000);
+  it('رسائل الأمس لا تُحسب', async () => {
+    fill(`u:${A}`, 10, { ts: dayStart(Date.now()) - 1000 });
+    expect((await q(A)).left).toBe(10);
+  });
+  it('30 طلباً في اللحظة نفسها لا تتجاوز 10', async () => {
+    const w: Who = { uid: A, ip: 'i', sub: null };
+    const r = await Promise.all(Array.from({ length: 30 }, () => hold(db, w, 'basic', 5, Date.now())));
+    expect(r.filter((x) => 'id' in x)).toHaveLength(10);
+  });
+  it('حذف الكوكي لا يفتح رسائل بلا نهاية من الشبكة نفسها', async () => {
+    const w = (n: number): Who => ({ uid: String(n), ip: 'same', sub: null });
+    for (let i = 0; i < 300; i++) expect(await hold(db, w(i), 'basic', 0, Date.now())).toHaveProperty('id');
+    expect(await hold(db, w(999), 'basic', 0, Date.now())).toEqual({ refused: 'ip' });
+  });
+  it('السقف الشهري واليومي بالدولار', async () => {
+    const w: Who = { uid: A, ip: 'i', sub: null };
+    fill('u:x', 1, { micro: 7_999_990 });
+    expect(await hold(db, w, 'basic', 11, Date.now())).toEqual({ refused: 'poolday' });
+    expect(await hold(db, w, 'basic', 10, Date.now())).toHaveProperty('id');
+    db.raw.exec("INSERT INTO settings VALUES ('ai_cap_free','5')");
+    expect(await hold(db, w, 'basic', 0, Date.now())).toEqual({ refused: 'pool' });
+    expect((await q(A)).closed).toContain('الحصة المجانية');
+  });
+  it('الرسائل المتقدمة للمشتركين فقط', async () => expect((await ask(A, { tier: 'adv' })).text).toContain('للمشتركين'));
+});
+
+describe('المشترك', () => {
+  it('الرمز يفتح 100 رسالة و30 متقدمة، على جهازين فقط', async () => {
+    const code = await newSub();
+    expect(code).toMatch(/^AI-[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}$/);
+    const on = async (uid: string, c = code) => activate(ctx('ai/activate', uid, { code: c }));
+    expect(await (await on(A, ` ${code.toLowerCase().replaceAll('-', ' ')} `)).json()).toMatchObject({ plan: 'sub', left: 100, advLeft: 30 });
+    expect((await on(A)).status).toBe(200);
+    expect((await on(B)).status).toBe(200);
+    expect((await on(C)).status).toBe(409);
+    await activate(ctx('ai/activate', B, { off: true }));
+    expect((await on(C)).status).toBe(200);
+    expect((await q(B)).plan).toBe('free');
+    expect((await on(B, 'AI-0000')).status).toBe(404);
+  });
+  it('الحصة مشتركة بين الجهازين، وحدود اليوم والشهر والتكلفة', async () => {
+    const code = await newSub();
+    for (const u of [A, B]) await activate(ctx('ai/activate', u, { code }));
+    fill('s:1', 99);
+    expect((await ask(A)).status).toBe(200);
+    expect((await ask(B)).status).toBe(429);
+    expect((await ask(B, { tier: 'adv' })).status).toBe(200);
+    fill('s:1', 29, { tier: 'adv' });
+    expect((await ask(B, { tier: 'adv' })).text).toContain('المتقدمة');
+    fill('s:1', 1, { micro: 3_000_000, tier: 'adv' });
+    expect((await q(A)).closed).toContain('حد الاستخدام');
+  });
+  it('1500 في الشهر ثم تتجدد بعد 30 يوماً من بداية الاشتراك', async () => {
+    const start = Date.now() - 29 * 86_400_000;
+    const w: Who = { uid: A, ip: 'i', sub: { id: 9, starts: start, ends: start + 90 * 86_400_000 } };
+    fill('s:9', 1500, { ts: start + 1000 });
+    expect(await hold(db, w, 'basic', 0, Date.now())).toEqual({ refused: 'month' });
+    expect(await hold(db, w, 'basic', 0, Date.now() + 2 * 86_400_000)).toHaveProperty('id');
+  });
+  it('امتلاء حصة المجانيين لا يوقف المشترك', async () => {
+    await activate(ctx('ai/activate', A, { code: await newSub() }));
+    fill('u:x', 1, { micro: 120_000_000 });
+    expect((await ask(B)).status).toBe(429);
+    expect((await ask(A)).status).toBe(200);
+  });
+  it('الإيقاف والانتهاء يعيدان المستخدم إلى المجاني', async () => {
+    await activate(ctx('ai/activate', A, { code: await newSub() }));
+    await adminPost(ctx('admin/ai', null, { action: 'cancel', id: 1 }));
+    expect((await q(A)).plan).toBe('free');
+    await adminPost(ctx('admin/ai', null, { action: 'resume', id: 1 }));
+    expect((await q(A)).plan).toBe('sub');
+    db.raw.exec('UPDATE ai_subs SET ends = 1');
+    expect((await q(A)).plan).toBe('free');
+  });
+  it('السقف لا يقبل قيمة فارغة أو سالبة', async () => {
+    const v = { action: 'caps', ai_cap_free: 1, ai_cap_free_day: 1, ai_cap_subs: 1, ai_cycle_day: 5 };
+    for (const x of [{ ai_cap_free: '' }, { ai_cap_subs: -1 }, { ai_cycle_day: 32 }]) expect((await adminPost(ctx('admin/ai', null, { ...v, ...x }))).status).toBe(400);
+    expect((await adminPost(ctx('admin/ai', null, v))).status).toBe(200);
+  });
+});
+
+describe('الطلب', () => {
+  it('يرفض المدخلات الخاطئة والمواقع الأخرى دون حساب رسالة', async () => {
+    for (const b of ['x', 'null', '{}', { messages: [] }, { messages: [{ role: 'system', content: 'a' }] }, { messages: [{ role: 'assistant', content: 'a' }] }, say('ا'.repeat(4001))])
+      expect((await chat(ctx('ai/chat', A, b))).status).toBe(400);
+    expect((await chat(ctx('ai/chat', A, say(), '1', { origin: 'https://evil.example' }))).status).toBe(403);
+    expect((await q(A)).left).toBe(10);
+  });
+  it('قاعدة معطّلة: لا رد ولا صرف', async () => {
+    db.raw.exec('DROP TABLE ai_msgs');
+    expect((await ask(A)).status).toBe(503);
+  });
+  it('المحادثة الطويلة تُقص من أقدمها وتبدأ برسالة المستخدم', () => {
+    const t = Array.from({ length: 11 }, (_, i) => ({ role: i % 2 ? ('assistant' as const) : ('user' as const), content: String(i).padEnd(3000, '.') }));
+    const r = trim(t);
+    expect(r[0]?.role).toBe('user');
+    expect(r.at(-1)?.content).toBe(t.at(-1)?.content);
+    expect(r.reduce((n, x) => n + x.content.length, 0)).toBeLessThanOrEqual(12_000);
+  });
+});
+
+describe('Claude (خادم بديل)', () => {
+  let srv: Server;
+  let mode: 'ok' | '401' | 'cut' | 'refusal';
+  let seen: Record<string, unknown> | null;
+  beforeAll(async () => {
+    srv = createServer((req, res) => {
+      let b = '';
+      req.on('data', (c: Buffer) => (b += c.toString()));
+      req.on('end', () => {
+        seen = JSON.parse(b) as Record<string, unknown>;
+        if (mode === '401') return res.writeHead(401, { 'content-type': 'application/json' }).end('{"type":"error","error":{"type":"authentication_error","message":"bad"}}');
+        const ev = (e: { type: string }) => res.write(`event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`);
+        res.writeHead(200, { 'content-type': 'text/event-stream' });
+        const msg = { id: 'm', type: 'message', role: 'assistant', model: 'x', content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 1000, output_tokens: 1 } };
+        ev({ type: 'message_start', message: msg } as never);
+        ev({ type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } } as never);
+        ev({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'رد حقيقي' } } as never);
+        if (mode === 'cut') return void setTimeout(() => res.destroy(), 30);
+        ev({ type: 'content_block_stop', index: 0 } as never);
+        ev({ type: 'message_delta', delta: { stop_reason: mode === 'refusal' ? 'refusal' : 'end_turn', stop_sequence: null }, usage: { output_tokens: 400 } } as never);
+        ev({ type: 'message_stop' });
+        res.end();
+      });
+    });
+    await new Promise<void>((r) => srv.listen(0, '127.0.0.1', r));
+  });
+  afterAll(() => void srv.close());
+  beforeEach(() => {
+    mode = 'ok';
+    seen = null;
+    env = { DB: db, ANTHROPIC_API_KEY: 'test', ANTHROPIC_BASE_URL: `http://127.0.0.1:${(srv.address() as AddressInfo).port}` };
+  });
+
+  it('يسجّل التكلفة الفعلية بدل الحجز', async () => {
+    expect(await ask(A)).toEqual({ status: 200, text: 'رد حقيقي' });
+    expect(seen).toMatchObject({ model: 'claude-haiku-5-5', stream: true });
+    expect(spent('free')).toEqual({ m: 1000 * 0.1 + 400 * 0.5, n: 1 });
+    expect((await q(A)).live).toBe(true);
+  });
+  it('الرسالة المتقدمة تُحسب من حصة المشتركين بسعرها', async () => {
+    await activate(ctx('ai/activate', A, { code: await newSub() }));
+    await ask(A, { tier: 'adv' });
+    expect(seen).toMatchObject({ model: 'claude-sonnet-5-6' });
+    expect(spent('subs').m).toBe(6000);
+  });
+  it('مفتاح خاطئ: خطأ عربي، ولا تُحسب رسالة ولا تكلفة', async () => {
+    mode = '401';
+    expect(await ask(A)).toMatchObject({ status: 502 });
+    expect(spent('free')).toEqual({ m: 0, n: 0 });
+    expect((await q(A)).left).toBe(10);
+  });
+  it('انقطاع في منتصف الرد: لا تُحسب على المستخدم ويبقى الحجز كتكلفة', async () => {
+    mode = 'cut';
+    await ask(A);
+    expect((await q(A)).left).toBe(10);
+    expect(spent('free').m).toBeGreaterThan(1000);
+  });
+  it('إغلاق المستخدم للرد يُحسب رسالة', async () => {
+    const r = await chat(ctx('ai/chat', A, say()));
+    await r.body?.cancel();
+    await Promise.all(jobs);
+    expect((await q(A)).left).toBe(9);
+  });
+  it('رفض Claude يظهر برسالة مفهومة', async () => {
+    mode = 'refusal';
+    expect((await ask(A)).text).toContain('لا أستطيع المساعدة');
+  });
+  it('لا يصل أي طلب إلى Claude بعد السقف', async () => {
+    db.raw.exec("INSERT INTO settings VALUES ('ai_cap_free','0')");
+    expect((await ask(A)).status).toBe(429);
+    expect(seen).toBeNull();
+  });
+  it('حساب التخزين المؤقت', () => expect(cost({ input_tokens: 0, output_tokens: 0, cache_read_input_tokens: 1000, cache_creation_input_tokens: 1000 }, 'adv')).toBe(2700));
+});

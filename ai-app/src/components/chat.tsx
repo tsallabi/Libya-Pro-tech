@@ -2,7 +2,9 @@ import { Link, go, replaceQuietly, useRoute } from '../router';
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { findLesson, nextLesson } from '../content/lessons';
 import { coach, privacyWarning, words } from '../lib/coach';
-import { append, complete, countMessage, createConv, getState, leftToday, removeConv, setMode, type Mode, type Msg } from '../lib/store';
+import { append, complete, createConv, getState, removeConv, setMode, type Mode, type Msg } from '../lib/store';
+import type { Tier } from '../lib/plans';
+import { refreshQuota, useQuota } from '../lib/quota';
 import { useStore } from '../lib/use-store';
 import { Icon } from './icons';
 
@@ -30,7 +32,11 @@ function Room({ c, l, q }: { c: string | null; l: string | null; q: string | nul
   const stop = useRef<AbortController | null>(null);
   const box = useRef<HTMLTextAreaElement>(null);
   const end = useRef<HTMLDivElement>(null);
-  const left = leftToday(s);
+  const quota = useQuota();
+  const [wantAdv, setWantAdv] = useState(false);
+  const adv = wantAdv && quota?.plan === 'sub' && quota.advLeft > 0;
+  // قبل وصول الحصة نسمح بالكتابة، والخادم هو الذي يقرر.
+  const left = !quota ? 1 : quota.closed ? 0 : adv ? quota.advLeft : quota.left;
   const msgs = conv?.msgs ?? [];
   const pending = !live && msgs.at(-1)?.role === 'user';
 
@@ -44,7 +50,7 @@ function Room({ c, l, q }: { c: string | null; l: string | null; q: string | nul
     b.style.height = `${Math.min(b.scrollHeight + 3, 190)}px`;
   }, [text]);
 
-  async function reply(cid: string) {
+  async function reply(cid: string, tier: Tier) {
     const cv = getState().convs.find((x) => x.id === cid);
     if (!cv) return;
     const turns = cv.msgs.flatMap((m) => (m.role === 'tip' ? [] : [{ role: m.role, content: m.text }])).slice(-20);
@@ -59,12 +65,13 @@ function Room({ c, l, q }: { c: string | null; l: string | null; q: string | nul
       const r = await fetch('/api/ai/chat', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ messages: turns, lesson: cv.lesson }),
+        body: JSON.stringify({ messages: turns, lesson: cv.lesson, tier }),
         signal: ctl.signal,
       });
       if (!r.ok || !r.body) {
         const e = (await r.json().catch(() => null)) as { error?: string } | null;
         failed = e?.error ?? 'الخدمة لا ترد الآن.';
+        if (r.status !== 429) failed += ' لم تُحسب الرسالة من حدّك.';
       } else {
         const rd = r.body.pipeThrough(new TextDecoderStream()).getReader();
         for (;;) {
@@ -75,9 +82,10 @@ function Room({ c, l, q }: { c: string | null; l: string | null; q: string | nul
         }
       }
     } catch {
-      if (!ctl.signal.aborted) failed = 'انقطع الاتصال قبل اكتمال الرد.';
+      if (!ctl.signal.aborted) failed = 'انقطع الاتصال قبل اكتمال الرد. حاول مرة أخرى.';
     }
     setLive(null);
+    void refreshQuota();
     if (failed) return setError(failed);
     if (!got.trim()) return; // أوقفها المستخدم قبل أول كلمة: تبقى رسالته ويمكن إعادة طلب الرد.
     const now = getState().convs.find((x) => x.id === cid);
@@ -85,7 +93,6 @@ function Room({ c, l, q }: { c: string | null; l: string | null; q: string | nul
     const le = findLesson(cv.lesson);
     if ((now?.mode ?? cv.mode) === 'coach') extra.push({ role: 'tip', ...coach(asked, le?.exercise.wants) });
     append(cid, ...extra);
-    countMessage();
     if (le && !ctl.signal.aborted && words(asked) >= 3 && !privacyWarning(asked)) complete(le.slug);
   }
 
@@ -103,7 +110,7 @@ function Room({ c, l, q }: { c: string | null; l: string | null; q: string | nul
       setMade(cid);
       replaceQuietly(`/chat?c=${cid}`);
     }
-    void reply(cid);
+    void reply(cid, adv ? 'adv' : 'basic');
   }
   const submit = (e: FormEvent) => { e.preventDefault(); send(); };
   const keys = (e: KeyboardEvent) => {
@@ -136,14 +143,17 @@ function Room({ c, l, q }: { c: string | null; l: string | null; q: string | nul
         <div className="head">
           <h1>{lesson ? `تمرين: ${lesson.title}` : 'الدردشة'}</h1>
           <button className="link phone-only" onClick={fresh}>محادثة جديدة</button>
-          <small className="mut">بقي {left} من 20</small>
+          {quota && <small className="mut">{adv ? `بقي ${quota.advLeft} متقدمة` : `بقي ${quota.left} من ${quota.of}`}</small>}
           {!lesson && (
             <div className="mode" role="group" aria-label="وضع الدردشة">
               <button aria-pressed={mode === 'coach'} onClick={() => pick('coach')}>مدرّب</button>
               <button aria-pressed={mode === 'free'} onClick={() => pick('free')}>حرّة</button>
             </div>
           )}
-          <p className="demo">وضع تجريبي: الردود جاهزة، والملاحظات فعلية.</p>
+          {quota?.plan === 'sub' && (
+            <label className="adv"><input type="checkbox" checked={adv} disabled={!quota.advLeft} onChange={(e) => setWantAdv(e.target.checked)} /> رد متقدم للمهام الصعبة، بقي {quota.advLeft}</label>
+          )}
+          {quota && !quota.live && <p className="demo">وضع تجريبي: الردود جاهزة، والملاحظات فعلية.</p>}
         </div>
         <div className="log">
           {!msgs.length && (
@@ -157,8 +167,8 @@ function Room({ c, l, q }: { c: string | null; l: string | null; q: string | nul
           {msgs.map((m, i) => (m.role === 'tip' ? (mode === 'coach' && <Tip key={i} good={m.good} next={m.next} />)
             : <div key={i} className={m.role === 'user' ? 'me' : 'ai'}><span className="vh">{m.role === 'user' ? 'أنت:' : 'المساعد:'} </span>{m.text}</div>))}
           {live && live.id === id && <div className="ai">{live.text || <span className="dots" role="status" aria-label="يكتب الرد"><i /><i /><i /></span>}</div>}
-          {error && <p className="err" role="alert">{error} لم تُحسب الرسالة من حدّك اليومي.</p>}
-          {pending && conv && <button className="soft" onClick={() => void reply(conv.id)} disabled={!left}>أعد طلب الرد</button>}
+          {error && <p className="err" role="alert">{error}</p>}
+          {pending && conv && <button className="soft" onClick={() => void reply(conv.id, adv ? 'adv' : 'basic')} disabled={!left}>أعد طلب الرد</button>}
           {lessonDone && msgs.length > 0 && !live && (
             <div className="won" role="status">
               <b>اكتمل الدرس</b>
@@ -186,7 +196,7 @@ function Room({ c, l, q }: { c: string | null; l: string | null; q: string | nul
               : <button className="btn thin" disabled={!text.trim()}>إرسال</button>}
           </form>
         ) : (
-          <p className="full" role="status">وصلت إلى 20 رسالة اليوم. يتجدد الحد غداً، والدروس مفتوحة لك. <Link className="link" href="/lessons">افتح الدروس</Link></p>
+          <p className="full" role="status">{quota?.closed ?? 'وصلت إلى حد رسائل اليوم. يتجدد بعد منتصف الليل، والدروس مفتوحة لك.'} <Link className="link" href="/lessons">افتح الدروس</Link></p>
         )}
       </section>
     </div>

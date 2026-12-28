@@ -8,10 +8,12 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "check": "npm run typecheck && npm test && npm run build",
-    "start": "cd .. && npx --prefix ai-app wrangler pages dev . --port 3400",
+    "db:local": "cd .. && for f in db/schema.sql db/ai.sql; do ai-app/node_modules/.bin/wrangler d1 execute libyapro-analytics --local --file=$f || exit 1; done",
+    "start": "cd .. && ai-app/node_modules/.bin/wrangler pages dev . --port ${PORT:-3400} --binding ADMIN_PASSWORD=local-only",
     "e2e": "node scripts/e2e.mjs"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
     "@fontsource-variable/readex-pro": "^6.0.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"

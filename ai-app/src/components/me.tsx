@@ -1,7 +1,9 @@
 import { Link } from '../router';
-import { useState } from 'react';
+import { useState, type FormEvent } from 'react';
 import { LESSONS, PATHS, nextLesson } from '../content/lessons';
-import { DAILY_LIMIT, clearConvs, leftToday, resetProgress } from '../lib/store';
+import { clearConvs, resetProgress } from '../lib/store';
+import { FREE, SUB } from '../lib/plans';
+import { activate, deactivate, useQuota } from '../lib/quota';
 import { useStore } from '../lib/use-store';
 import { Progress } from './home';
 
@@ -11,7 +13,7 @@ export function Me() {
   const [said, setSaid] = useState('');
   const n = LESSONS.filter((l) => s.done.includes(l.slug)).length;
   const next = nextLesson(s.done);
-  const left = leftToday(s);
+  const quota = useQuota();
   const run = () => {
     if (ask === 'convs') { clearConvs(); setSaid('حُذفت كل المحادثات.'); }
     else { resetProgress(); setSaid('عاد التقدّم إلى البداية.'); }
@@ -27,9 +29,12 @@ export function Me() {
           {next ? <Link className="btn" href={`/lessons/${next.slug}`}>{n ? 'أكمل' : 'ابدأ'}: {next.title}</Link> : <span>أكملت مسار {PATHS[0].title}. مسارات جديدة قادمة.</span>}
         </section>
         <section className="stack">
-          <Progress n={left} of={DAILY_LIMIT} label="الرسائل المتبقية اليوم" />
+          {quota && <Progress n={quota.left} of={quota.of} label="الرسائل المتبقية اليوم" />}
+          {quota?.plan === 'sub' && <Progress n={quota.advLeft} of={SUB.advPerMonth} label="الرسائل المتقدمة هذا الشهر" />}
+          {quota?.closed && <p className="err">{quota.closed}</p>}
+          <Plan />
           <h2 className="h">بياناتك</h2>
-          <p className="mut">تقدّمك ومحادثاتك محفوظة في هذا المتصفح فقط. إذا فتحت التطبيق من جهاز آخر فلن تجدها.</p>
+          <p className="mut">تقدّمك ومحادثاتك محفوظة في هذا المتصفح فقط. إذا فتحت التطبيق من جهاز آخر فلن تجدها.{quota?.live && ' عند الإرسال يصل نص رسالتك إلى خدمة Claude لكتابة الرد.'} نحفظ في موقعنا عدد رسائلك فقط، لا نصّها.</p>
           <button className="soft" disabled={!s.convs.length} onClick={() => { setAsk('convs'); setSaid(''); }}>حذف كل محادثاتي ({s.convs.length})</button>
           <button className="soft" disabled={!n} onClick={() => { setAsk('done'); setSaid(''); }}>إعادة الدروس من البداية</button>
           {ask && (
@@ -48,5 +53,37 @@ export function Me() {
         <p className="mut">هذا التطبيق من <a className="link" href="/">ليبيا برو للتقنية</a>.</p>
       </section>
     </div>
+  );
+}
+
+function Plan() {
+  const quota = useQuota();
+  const [code, setCode] = useState('');
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  if (!quota) return null;
+  const run = async (f: () => Promise<string | null>, done: string) => {
+    setBusy(true);
+    setNote((await f()) ?? done);
+    setBusy(false);
+  };
+  const submit = (e: FormEvent) => { e.preventDefault(); void run(() => activate(code), 'تم تفعيل اشتراكك على هذا الجهاز.'); };
+  return (
+    <>
+      <h2 className="h">اشتراكك</h2>
+      {quota.plan === 'sub' ? (
+        <>
+          <p>مشترك حتى {new Date(quota.ends ?? 0).toLocaleDateString('ar-LY-u-nu-latn', { day: 'numeric', month: 'long', year: 'numeric' })}.</p>
+          <button className="soft" disabled={busy} onClick={() => void run(deactivate, 'فُصل الاشتراك عن هذا الجهاز. يبقى رمزك صالحاً.')}>فصل الاشتراك عن هذا الجهاز</button>
+        </>
+      ) : (
+        <form className="code" onSubmit={submit}>
+          <label htmlFor="code">الخطة المجانية: {FREE.perDay} رسائل يومياً. عندك رمز اشتراك؟</label>
+          <input id="code" dir="ltr" value={code} onChange={(e) => setCode(e.target.value)} placeholder="AI-XXXX-XXXX-XXXX" autoComplete="off" autoCapitalize="characters" maxLength={40} />
+          <button className="btn thin" disabled={busy || !code.trim()}>تفعيل</button>
+        </form>
+      )}
+      <p role="status" className="note">{note}</p>
+    </>
   );
 }
