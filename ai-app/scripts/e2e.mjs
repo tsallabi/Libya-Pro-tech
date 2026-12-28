@@ -1,4 +1,6 @@
-/* تجربة التطبيق كمستخدم حقيقي في المتصفح. شغّل `npm start` أولاً، ثم: npm run e2e -- phone | desktop */
+/* تجربة التطبيق كمستخدم حقيقي في المتصفح. 
+   شغّل `npm run db:local` ثم `npm start`، ثم: npm run e2e -- phone | desktop
+   على موقع منشور: URL=https://… CODE=رمز اشتراك للتجربة (دون فحص لوحة الإدارة) */
 import { mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { execSync } from 'node:child_process';
@@ -23,7 +25,7 @@ const p = await ctx.newPage();
 p.setDefaultTimeout(8000);
 const errs = [];
 p.on('pageerror', (e) => errs.push(e.message));
-p.on('console', (m) => { if (m.type() === 'error' && p.url().includes('/ai') && !/404|503/.test(m.text())) errs.push(m.text()); });
+p.on('console', (m) => { if (m.type() === 'error' && p.url().includes('/ai') && !/404|503|429|409/.test(m.text())) errs.push(m.text()); });
 const go = (u) => p.goto(ROOT + '/ai' + u);
 const shot = (n) => p.screenshot({ path: `${shots}${kind}-${n}.png` });
 const fits = async (n) => ok(`${n}: لا تمرير جانبي`, await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
@@ -31,6 +33,25 @@ const h1 = () => p.locator('h1').first().innerText();
 const at = () => p.evaluate(() => location.pathname + location.search);
 const idle = () => p.waitForFunction(() => !document.querySelector('form') || [...document.querySelectorAll('form button')].some((x) => x.textContent === 'إرسال'));
 const send = async (t) => { if (t !== undefined) await p.fill('#msg', t); await p.click('form button'); };
+
+// المدير ينشئ اشتراكاً من لوحة الإدارة
+let code = process.env.CODE;
+const admin = code ? null : await (await b.newContext({ viewport: { width: phone ? 375 : 1280, height: 900 } })).newPage();
+if (admin) {
+  admin.setDefaultTimeout(8000);
+  admin.on('pageerror', (e) => errs.push(e.message));
+  admin.on('dialog', (d) => d.accept());
+  await admin.goto(ROOT + '/admin'); await admin.fill('[name=password]', process.env.ADMIN_PASSWORD ?? 'local-only'); await admin.click('#login-form button');
+  await admin.click('[data-tab=ai]'); await admin.waitForSelector('#ai-kpis .adm-kpi');
+  await admin.fill('#ai-new [name=name]', 'سالم التجربة'); await admin.fill('#ai-new [name=phone]', '0912345678'); await admin.click('#ai-new button');
+  await admin.waitForSelector('#ai-new-ok:not([hidden])');
+  code = /AI-[\w-]+/.exec(await admin.locator('#ai-new-ok').innerText())?.[0];
+  ok('المدير ينشئ رمز اشتراك', !!code && (await admin.locator('#ai-subs tbody tr').first().innerText()).includes('50 د.ل'));
+  await admin.fill('[name=ai_cap_subs]', '61'); await admin.click('#ai-caps button'); await admin.waitForFunction(() => document.querySelector('#ai-kpis').textContent.includes('$61'));
+  await admin.fill('[name=ai_cap_subs]', '60'); await admin.click('#ai-caps button'); await admin.waitForFunction(() => document.querySelector('#ai-kpis').textContent.includes('$60'));
+  ok('المدير يعدّل السقف', true);
+  ok('لوحة الإدارة: لا تمرير جانبي', await admin.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+}
 
 // الرئيسية والتنقل
 await go('/');
@@ -78,6 +99,20 @@ ok('التقدّم محفوظ بعد التحديث', (await p.locator('.big').i
 await p.click('.brand a'); await shot('home-done');
 ok('الرئيسية تعرض الإكمال', (await p.locator('.today').innerText()).includes('أحسنت'));
 
+// حد الخطة المجانية، ثم الاشتراك
+await p.click('.nav >> text=الدردشة'); await p.waitForSelector('#msg');
+ok('بقي 4 من 10 بعد ستة تمارين', (await p.locator('.head').innerText()).includes('بقي 4 من 10'), await p.locator('.head').innerText());
+for (let i = 1; i <= 4; i++) { await send(`سؤال مجاني رقم ${i}`); await p.waitForFunction((n) => document.querySelectorAll('.tip').length === n, i); }
+await p.waitForSelector('.full'); await shot('limit');
+ok('عند الحد يُغلق الصندوق مع سبب', (await p.locator('#msg').count()) === 0 && (await p.locator('.full').innerText()).includes('حد رسائل اليوم'));
+await p.evaluate(() => localStorage.setItem('keep', localStorage['libyapro.v1'])); await p.reload(); await p.waitForSelector('.full'); ok('التحديث لا يعيد الحصة', true);
+await p.click('.full a'); ok('الدروس مفتوحة عند الحد', (await h1()) === 'الدروس');
+await p.click('.nav >> text=حسابي'); await p.fill('#code', 'AI-AAAA-BBBB-CCCC'); await p.click('.code button');
+await p.waitForFunction(() => document.querySelector('.note').textContent.includes('غير صحيح')); ok('رمز خاطئ برسالة واضحة', true);
+await p.fill('#code', code.toLowerCase()); await p.click('.code button'); await p.waitForSelector('text=مشترك حتى');
+await shot('me-sub'); await fits('حسابي للمشترك');
+ok('الاشتراك مفعّل: 100 رسالة و30 متقدمة', (await p.locator('.split').innerText()).includes('100 من 100') && (await p.locator('.split').innerText()).includes('30 من 30'));
+
 // الأسئلة السريعة والوضعان
 for (let k = 0; k < 3; k++) { await p.click('.brand a'); await p.locator('.split .stack a').nth(k).click(); ok(`سؤال سريع ${k + 1}`, (await p.inputValue('#msg')).length > 15); }
 await send(); await idle(); await p.waitForSelector('.tip');
@@ -86,7 +121,7 @@ await p.click('.mode >> text=حرّة'); ok('حرّة تخفي الملاحظا�
 await send('وضّح أكثر'); await p.waitForFunction(() => document.querySelectorAll('.ai').length === 2); await idle();
 ok('وضع حرّة لا يضيف ملاحظة', (await p.locator('.tip').count()) === 0);
 await p.reload(); await p.waitForSelector('.me'); ok('المحادثة محفوظة بعد التحديث', (await p.locator('.me').count()) === 2);
-ok('العداد 12 من 20', (await p.locator('.head').innerText()).includes('بقي 12 من 20'), await p.locator('.head').innerText());
+ok('العداد 98 من 100', (await p.locator('.head').innerText()).includes('بقي 98 من 100'), await p.locator('.head').innerText());
 
 // إيقاف وانقطاع وإعادة
 const fresh = () => p.click('button:visible:has-text("محادثة جديدة")');
@@ -97,7 +132,7 @@ await fresh();
 await p.route('**/api/ai/chat', (r) => r.fulfill({ status: 503, body: 'x' }));
 await send('سؤال والشبكة معطّلة'); await p.waitForSelector('.err');
 await shot('error');
-ok('فشل واضح والرسالة باقية ولا تُحسب', (await p.locator('.me').count()) === 1 && (await p.locator('.head').innerText()).includes('بقي 11 من 20'));
+ok('فشل واضح والرسالة باقية ولا تُحسب', (await p.locator('.me').count()) === 1 && (await p.locator('.head').innerText()).includes('بقي 97 من 100'));
 await p.unroute('**/api/ai/chat'); await p.click('text=أعد طلب الرد'); await p.waitForSelector('.tip');
 ok('إعادة الطلب تنجح', (await p.locator('.ai').count()) === 1 && (await p.locator('.err').count()) === 0);
 await fresh(); await send('كلمة السر: abc12345'); await p.click('text=أرسلها كما هي'); await p.waitForSelector('.tip'); ok('خارج التمرين يمكن الإرسال بعد التحذير', true);
@@ -112,11 +147,15 @@ if (phone) {
 if (!phone) { await p.fill('#msg', 'سطر'); await p.press('#msg', 'Shift+Enter'); ok('Shift+Enter سطر جديد', (await p.inputValue('#msg')).includes('\n')); await p.press('#msg', 'Enter'); await p.waitForSelector('.me'); ok('Enter يرسل', true); await p.waitForSelector('.tip'); await shot('chat');
   const n = await p.locator('.convs li').count(); await p.locator('.convs li').nth(1).locator('a').click(); await p.locator('.convs li.on button').click(); ok('حذف محادثة مفتوحة', (await p.locator('.convs li').count()) === n - 1 && (await p.locator('.me').count()) === 0); }
 
-// الحد اليومي
-await p.evaluate(() => { const k = 'libyapro.v1', s = JSON.parse(localStorage[k]); s.used.count = 19; localStorage[k] = JSON.stringify(s); });
-await go('/chat'); await p.waitForSelector('#msg'); await send('الرسالة العشرون'); await p.waitForSelector('.full');
-await shot('limit'); ok('عند الحد يُغلق الصندوق مع سبب', (await p.locator('#msg').count()) === 0);
-await p.click('.full a'); ok('الدروس مفتوحة عند الحد', (await h1()) === 'الدروس');
+// الرد المتقدم وفصل الجهاز
+await fresh(); await p.check('.adv input'); await send('سؤال متقدم عن خطة عمل'); await p.waitForSelector('.tip'); await p.waitForFunction(() => document.querySelector('.head').textContent.includes('بقي 29 متقدمة'));
+await shot('chat-adv'); await fits('الرد المتقدم'); ok('الرد المتقدم يُحسب وحده', true);
+await p.click('.nav >> text=حسابي'); await p.click('text=فصل الاشتراك'); await p.waitForSelector('#code'); ok('فصل الجهاز يعيده إلى المجاني', (await p.locator('.split').innerText()).includes('0 من 10'));
+if (admin) {
+  await admin.click('[data-tab=ai]'); await admin.waitForTimeout(500); await admin.screenshot({ path: `${shots}${kind}-admin.png`, fullPage: true });
+  await admin.locator('[data-ai=cancel]').first().click(); await admin.waitForFunction(() => document.querySelector('#ai-subs tbody tr').textContent.includes('موقوف'));
+  await p.fill('#code', code); await p.click('.code button'); await p.waitForFunction(() => document.querySelector('.note').textContent.includes('غير صحيح')); ok('رمز أوقفه المدير لا يعمل', true);
+}
 
 // الحذف والإعادة
 await p.click('.nav >> text=حسابي');

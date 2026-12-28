@@ -61,4 +61,11 @@ page('chat.html', 'الدردشة');
 page('me.html', 'حسابي');
 page('404.html', 'الصفحة غير موجودة');
 for (const l of LESSONS) page(`lessons/${l.slug}.html`, l.title, l.idea[0]);
+// دوال الخادم مع مكتبة Claude في ملف واحد، لأن الموقع يُنشر دون npm install
+await build({
+  absWorkingDir: app, entryPoints: ['src/server/index.ts'], bundle: true, format: 'esm', target: 'es2022', platform: 'neutral',
+  mainFields: ['module', 'main'], conditions: ['workerd', 'worker', 'import'], external: ['node:*'], minifySyntax: true, minifyWhitespace: true, legalComments: 'none',
+  banner: { js: '/* ملف مُولّد: لا تعدّله. المصدر ai-app/src/server ثم npm run build */' },
+  outfile: join(app, '..', 'functions', '_ai.js'),
+});
 console.log(`ai/: ${files.length} assets, ${5 + LESSONS.length} pages, js ${Math.round(r.metafile.outputs[Object.keys(r.metafile.outputs).find((f) => f.endsWith('.js'))].bytes / 1024)} KB`);

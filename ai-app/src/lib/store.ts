@@ -1,17 +1,15 @@
 /**
- * التقدّم والمحادثات في متصفح المستخدم فقط (المرحلة الأولى).
- * المرحلة الثالثة تنقلها إلى الخادم خلف الدوال نفسها، ومعها الحد اليومي الحقيقي.
+ * التقدّم والمحادثات في متصفح المستخدم فقط. حد الرسائل على الخادم: src/server/limits.ts
  */
 export type Mode = 'coach' | 'free';
 export type Msg = { role: 'user' | 'assistant'; text: string } | { role: 'tip'; good: string[]; next: string | null };
 export type Conv = { id: string; title: string; mode: Mode; lesson: string | null; msgs: Msg[]; at: number };
-export type State = { done: string[]; convs: Conv[]; used: { day: string; count: number } };
+export type State = { done: string[]; convs: Conv[] };
 
-export const DAILY_LIMIT = 20;
 export const MAX_CONVS = 30;
 const KEY = 'libyapro.v1';
 
-export const EMPTY: State = { done: [], convs: [], used: { day: '', count: 0 } };
+export const EMPTY: State = { done: [], convs: [] };
 
 const obj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
 const strs = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
@@ -41,20 +39,11 @@ export function parse(raw: string | null): State {
           }]
         : [],
     );
-    const u = obj(v.used) ? v.used : {};
-    return {
-      done: strs(v.done),
-      convs,
-      used: { day: typeof u.day === 'string' ? u.day : '', count: typeof u.count === 'number' ? u.count : 0 },
-    };
+    return { done: strs(v.done), convs };
   } catch {
     return EMPTY;
   }
 }
-
-export const dayOf = (d: Date): string => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
-export const leftToday = (s: State, now = new Date()): number =>
-  Math.max(0, DAILY_LIMIT - (s.used.day === dayOf(now) ? s.used.count : 0));
 
 let state: State | null = null;
 const subs = new Set<() => void>();
@@ -119,9 +108,3 @@ export function removeConv(id: string): void {
 }
 export const clearConvs = (): void => set({ ...getState(), convs: [] });
 export const resetProgress = (): void => set({ ...getState(), done: [] });
-
-export function countMessage(now = new Date()): void {
-  const s = getState();
-  const day = dayOf(now);
-  set({ ...s, used: { day, count: (s.used.day === day ? s.used.count : 0) + 1 } });
-}

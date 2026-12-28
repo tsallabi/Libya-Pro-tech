@@ -1,0 +1,23 @@
+-- تطبيق ليبيا برو AI: حدود الرسائل، وسقف التكلفة، والاشتراكات. آمن للتشغيل أكثر من مرة.
+-- التطبيق:  npx wrangler d1 execute libyapro-analytics --remote --file=db/ai.sql
+-- لا يُحفظ هنا نص أي رسالة: العدد والتكلفة فقط. micro = جزء من مليون من الدولار.
+CREATE TABLE IF NOT EXISTS ai_msgs (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, day TEXT NOT NULL,
+  who TEXT NOT NULL, ip TEXT NOT NULL, pool TEXT NOT NULL, tier TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'open',
+  micro INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS ix_ai_who ON ai_msgs(who, ts);
+CREATE INDEX IF NOT EXISTS ix_ai_ip ON ai_msgs(ip, day);
+-- مجموع كل يوم لكل حصة، حتى لا نجمع آلاف الصفوف مع كل رسالة
+CREATE TABLE IF NOT EXISTS ai_spend (pool TEXT NOT NULL, day TEXT NOT NULL, micro INTEGER NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (pool, day));
+CREATE TRIGGER IF NOT EXISTS ai_msgs_add AFTER INSERT ON ai_msgs BEGIN
+  INSERT INTO ai_spend (pool, day, micro, n) VALUES (NEW.pool, NEW.day, NEW.micro, 1)
+    ON CONFLICT(pool, day) DO UPDATE SET micro = micro + NEW.micro, n = n + 1;
+END;
+CREATE TRIGGER IF NOT EXISTS ai_msgs_fix AFTER UPDATE OF micro, status ON ai_msgs BEGIN
+  UPDATE ai_spend SET micro = micro + NEW.micro - OLD.micro, n = n + (OLD.status = 'failed') - (NEW.status = 'failed')
+    WHERE pool = NEW.pool AND day = NEW.day;
+END;
+CREATE TABLE IF NOT EXISTS ai_subs (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, code TEXT NOT NULL UNIQUE,
+  name TEXT, phone TEXT, plan TEXT NOT NULL, amount REAL, starts INTEGER NOT NULL, ends INTEGER NOT NULL,
+  status TEXT NOT NULL DEFAULT 'active', paid_by TEXT, note TEXT);
+CREATE TABLE IF NOT EXISTS ai_devices (uid TEXT PRIMARY KEY, sub_id INTEGER NOT NULL, ts INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS ix_ai_dev ON ai_devices(sub_id);

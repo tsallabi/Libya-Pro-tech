@@ -106,3 +106,7 @@ body.adm{background:var(--bg);min-height:100vh}
 .adm-check{display:flex!important;flex-direction:row!important;align-items:center;gap:8px}.adm-check input{width:auto!important}
 #ac-media h3,#mypay-form h3{font-size:15px;margin:14px 0 8px}#ac-lessons input{width:100%;font:inherit;padding:6px 8px;border:1px solid #ddd;border-radius:6px}
 .adm-form textarea{font:inherit;padding:10px;border:1px solid rgba(11,11,12,.2);border-radius:10px}
+
+/* الجداول العريضة تُمرَّر داخل بطاقتها، فلا تتوسع اللوحة على الهاتف */
+.adm-card{min-width:0}
+#ai-subs td{white-space:nowrap}

@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { LESSONS, PATHS, nextLesson } from '../content/lessons';
 import { coach, privacyWarning } from './coach';
-import { chat as POST } from '../server/chat';
 
 describe('الدروس', () => {
   it('الأعداد تطابق الخطة', () => {
@@ -63,13 +62,6 @@ describe('الحفظ', () => {
     s.complete('what-is-ai');
     expect(s.getState().done).toEqual(['what-is-ai']);
   });
-  it('الحد اليومي 20 ويتجدد في اليوم التالي', async () => {
-    const s = await import('./store');
-    const d = new Date(2026, 11, 28, 23, 50);
-    for (let i = 0; i < 20; i++) s.countMessage(d);
-    expect(s.leftToday(s.getState(), d)).toBe(0);
-    expect(s.leftToday(s.getState(), new Date(2026, 11, 29, 0, 5))).toBe(20);
-  });
   it('الحذف لا يمس التقدّم', async () => {
     const s = await import('./store');
     s.complete('privacy');
@@ -77,21 +69,5 @@ describe('الحفظ', () => {
     s.clearConvs();
     expect(s.getState().convs).toEqual([]);
     expect(s.getState().done).toEqual(['privacy']);
-  });
-});
-
-describe('/api/ai/chat', () => {
-  const post = (b: string) => POST(new Request('http://x/api/ai/chat', { method: 'POST', body: b }));
-  it('يرفض المدخلات الخاطئة برسالة عربية', async () => {
-    const long = JSON.stringify({ messages: [{ role: 'user', content: 'ا'.repeat(4001) }] });
-    for (const b of ['x', 'null', '{}', '{"messages":[]}', '{"messages":[{"role":"system","content":"a"}]}', '{"messages":[{"role":"assistant","content":"a"}]}', long]) {
-      const r = await post(b);
-      expect(r.status).toBe(400);
-      expect((await r.json()).error).toMatch(/الرسالة/);
-    }
-  });
-  it('يعلن أن الرد تجريبي', async () => {
-    const r = await post(JSON.stringify({ messages: [{ role: 'user', content: 'سلام' }] }));
-    expect(await r.text()).toContain('وضع تجريبي');
   });
 });
