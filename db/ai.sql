@@ -26,3 +26,5 @@ CREATE TABLE IF NOT EXISTS ai_orders (id TEXT PRIMARY KEY, ts INTEGER NOT NULL, 
   amount REAL NOT NULL, name TEXT NOT NULL, phone TEXT NOT NULL, method TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending',
   token TEXT, sub_id INTEGER, note TEXT);
 CREATE INDEX IF NOT EXISTS ix_ai_ord ON ai_orders(ts);
+-- محادثات المشتركين الذين فعّلوا الحفظ فقط. data = NULL محادثة محذوفة. تُحذف كلها بعد 90 يوماً من انتهاء الاشتراك
+CREATE TABLE IF NOT EXISTS ai_convs (sub_id INTEGER NOT NULL, id TEXT NOT NULL, at INTEGER NOT NULL, rev INTEGER NOT NULL, data TEXT, PRIMARY KEY (sub_id, id));
