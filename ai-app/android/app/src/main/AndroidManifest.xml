@@ -27,6 +27,11 @@
             </intent-filter>
         </activity>
         <activity android:name="com.google.androidbrowserhelper.trusted.WebViewFallbackActivity" android:configChanges="orientation|screenSize" />
+        <!-- المكتبة تضبط هذه الشاشة عند كل فتح من أندرويد 7.1 فما فوق: بلا هذا السطر يتعطّل التطبيق فور فتحه -->
+        <activity android:name="com.google.androidbrowserhelper.trusted.ManageDataLauncherActivity" android:exported="false">
+            <meta-data android:name="android.support.customtabs.trusted.MANAGE_SPACE_URL" android:value="https://libyaprotech.com/ai/" />
+        </activity>
+        <activity android:name="com.google.androidbrowserhelper.trusted.FocusActivity" android:exported="false" />
         <provider android:name="androidx.core.content.FileProvider" android:authorities="com.libyaprotech.ai.files" android:grantUriPermissions="true" android:exported="false">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/files" />
         </provider>
