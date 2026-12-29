@@ -21,11 +21,17 @@ try {
     for (const i of await s.locator('img').all()) { await i.scrollIntoViewIfNeeded(); await i.evaluate((e) => e.complete || new Promise((r) => { e.onload = e.onerror = r; })); }
     ok(`${lang}: الصور الست تظهر`, (await s.locator('img').evaluateAll((l) => l.filter((e) => e.naturalWidth === 720).length)) === 6);
     ok(`${lang}: لا تمرير جانبي`, await s.evaluate((e) => e.scrollWidth <= innerWidth && e.getBoundingClientRect().width <= innerWidth));
-    ok(`${lang}: آخر قسم قبل التذييل`, await p.evaluate(() => document.querySelector('main').lastElementChild.id === 'ai-app'));
+    ok(`${lang}: تحت المصحف مباشرة`, await p.evaluate(() => document.querySelector('#showcase').closest('section').nextElementSibling.id === 'ai-app'));
     await s.locator('.sc-strip').evaluate((e) => { e.scrollLeft = 0; for (const x of document.querySelectorAll('body *')) if (/fixed|sticky/.test(getComputedStyle(x).position)) x.style.visibility = 'hidden'; });
     await s.locator('.showcase').screenshot({ path: `${shots}get-${lang}-${k}.png` });
     await get('#ai-app [download]', lang);
-    await p.click('#ai-app a[data-track="ai:open"]'); await p.waitForSelector('.today'); ok(`${lang}: زر المتصفح يفتح التطبيق`, new URL(p.url()).pathname === '/ai/');
+    await p.click('#ai-app a[data-track="ai:open"]'); await p.waitForSelector('.today');
+    if (lang === 'ar') {
+      const t = await p.locator('#intro').innerText(); ok('شاشة الدخول: اسم التطبيق والشركة والموقع', await p.locator('#intro').isVisible() && ['ليبيا برو AI', 'ليبيا برو للتقنية', 'libyaprotech.com'].every((x) => t.includes(x)));
+      await p.evaluate(() => document.fonts.ready); await p.screenshot({ path: `${shots}intro-${k}.png` });
+      await p.waitForSelector('#intro', { state: 'hidden' }); await p.reload(); await p.waitForSelector('.today'); ok('شاشة الدخول لا تتكرر في الجلسة نفسها', !(await p.locator('#intro').isVisible()));
+    }
+    ok(`${lang}: زر المتصفح يفتح التطبيق`, new URL(p.url()).pathname === '/ai/');
   }
   ok('الخط Cairo محمّل', await p.evaluate(async () => { await document.fonts.ready; return [...document.fonts].some((f) => f.family === 'Cairo' && f.status === 'loaded'); }));
   await get('.get [download]', 'داخل التطبيق');
