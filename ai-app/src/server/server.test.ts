@@ -7,7 +7,7 @@ import type { Quota } from '../lib/plans';
 import { cost, trim } from './claude';
 import type { Bind, Db, Env, Stmt } from './db';
 import { createHmac } from 'node:crypto';
-import { activate, adminPost, chat, me, payBack, payHook, payNew, payState, sync } from './index';
+import { activate, adminGet, adminPost, chat, me, payBack, payHook, payNew, payState, profile, register, sync } from './index';
 import { cycleStart, dayKey, dayStart, hold, type Who } from './limits';
 
 /** قاعدة SQLite حقيقية بواجهة D1، ومعها ملف الجداول نفسه الذي يُنشر. */
@@ -465,4 +465,48 @@ describe('Claude (خادم بديل)', () => {
     expect(seen).toBeNull();
   });
   it('حساب التخزين المؤقت', () => expect(cost({ input_tokens: 0, output_tokens: 0, cache_read_input_tokens: 1000, cache_creation_input_tokens: 1000 }, 'adv')).toBe(2700));
+});
+
+describe('التسجيل', () => {
+  const who = { name: 'سالم علي', phone: '0912345678', country: 'LY', city: 'سبها' };
+  const reg = (uid: string | null, b: object, ip?: string, extra?: Record<string, string>) => register(ctx('ai/register', uid, b, ip, extra));
+  const mine = async (uid: string) => ((await (await profile(ctx('ai/register', uid))).json()) as { profile: typeof who | null }).profile;
+  const all = async () => ((await (await adminGet(ctx('admin/ai', null))).json()) as { people: Record<string, unknown>[] }).people;
+  it('يحفظ ويعدّل ويحذف بيانات الجهاز نفسه فقط', async () => {
+    expect(await mine(A)).toBeNull();
+    expect((await reg(A, who)).status).toBe(200);
+    expect(await mine(A)).toEqual(who);
+    expect(await mine(B)).toBeNull();
+    await reg(A, { ...who, city: 'غات' });
+    expect(await mine(A)).toMatchObject({ city: 'غات' });
+    await reg(B, { off: true });
+    expect(await mine(A)).not.toBeNull();
+    await reg(A, { off: true });
+    expect(await mine(A)).toBeNull();
+  });
+  it('الهاتف نفسه من جهازين شخص واحد بأحدث بيانات', async () => {
+    await reg(A, who);
+    db.raw.exec('UPDATE ai_users SET ts = ts - 5000, upd = upd - 5000');
+    await reg(B, { ...who, city: 'طرابلس' });
+    await reg(C, { ...who, phone: '+21612345678', country: 'TN', city: 'صفاقس' });
+    const l = await all();
+    expect(l).toHaveLength(2);
+    expect(l.find((x) => x.phone === who.phone)).toMatchObject({ city: 'طرابلس', country: 'ليبيا', devices: 2, sub: 0 });
+    await activate(ctx('ai/activate', B, { code: await newSub() }));
+    expect((await all()).find((x) => x.phone === who.phone)).toMatchObject({ sub: 1 });
+    await adminPost(ctx('admin/ai', null, { action: 'forget', id: who.phone }));
+    expect(await all()).toHaveLength(1);
+  });
+  it('يرفض الناقص والخطأ والموقع الغريب', async () => {
+    for (const bad of [{ name: ' ' }, { phone: '123' }, { country: 'XX' }, { country: 'constructor' }, { city: '' }]) expect((await reg(A, { ...who, ...bad })).status).toBe(400);
+    expect((await reg(A, who, '1.1.1.1', { origin: 'https://evil.example' })).status).toBe(403);
+    expect(await all()).toHaveLength(0);
+  });
+  it('100 تسجيل من الشبكة نفسها في اليوم ثم رفض، والتعديل يبقى ممكناً', async () => {
+    const id = (n: number) => n.toString(16).padStart(32, '0');
+    for (let i = 0; i < 100; i++) expect((await reg(id(i), who)).status).toBe(200);
+    expect((await reg(id(100), who)).status).toBe(429);
+    expect((await reg(id(5), who)).status).toBe(200);
+    expect((await reg(id(100), who, '2.2.2.2')).status).toBe(200);
+  });
 });

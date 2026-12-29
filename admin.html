@@ -6,8 +6,8 @@
 <title>لوحة التحكم — ليبيا برو للتقنية</title>
 <meta name="robots" content="noindex, nofollow">
 <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/assets/style.css?v=202612290126">
-<link rel="stylesheet" href="/assets/admin.css?v=202612290126">
+<link rel="stylesheet" href="/assets/style.css?v=202612291331">
+<link rel="stylesheet" href="/assets/admin.css?v=202612291331">
 </head>
 <body class="adm">
 
@@ -226,6 +226,12 @@
     <section data-view="ai" hidden>
       <div class="adm-kpis" id="ai-kpis"></div>
       <div class="adm-card"><p id="ai-note"></p></div>
+      <div class="adm-card">
+        <div class="adm-top"><h2>المسجّلون في التطبيق</h2><button class="adm-ghost" id="ai-csv" type="button">تنزيل ملف Excel</button></div>
+        <p class="mut" id="ai-people-note"></p>
+        <div class="adm-grid2"><div><h3>حسب المدينة في ليبيا</h3><div id="ai-cities"></div></div><div><h3>حسب الدولة</h3><div id="ai-countries"></div></div></div>
+      </div>
+      <div class="adm-card"><h2>قائمة المسجّلين</h2><input id="ai-find" type="search" aria-label="بحث في المسجّلين" placeholder="ابحث باسم أو هاتف أو مدينة"><div class="adm-scroll" id="ai-people"></div></div>
       <form class="adm-card adm-form" id="ai-new">
         <h2>اشتراك جديد</h2>
         <p class="mut">بعد استلام المبلغ، أنشئ الاشتراك وأرسل الرمز للمشترك. يفعّله من صفحة «حسابي» في التطبيق، على جهازين كحد أقصى.</p>
@@ -236,7 +242,7 @@
         <button class="btn btn-gold" type="submit">إنشاء الرمز</button>
         <span class="adm-ok" id="ai-new-ok" hidden></span>
       </form>
-      <div class="adm-card"><h2>المشتركون</h2><div class="adm-scroll" id="ai-subs"></div></div>
+      <div class="adm-card"><h2>المشتركون بمقابل</h2><div class="adm-scroll" id="ai-subs"></div></div>
       <div class="adm-card"><h2>طلبات لم يكتمل دفعها</h2><p class="mut">إذا وصلك المبلغ ولم يكتمل الطلب وحده، أكّده هنا فيصل الرمز إلى صفحة المشترك.</p><div class="adm-scroll" id="ai-orders"></div></div>
       <form class="adm-card adm-form" id="ai-caps">
         <h2>البيع وسقف المصروف على Claude (بالدولار)</h2>
@@ -303,8 +309,8 @@
   </div>
 </div>
 
-<script src="/assets/admin.js?v=202612290126"></script>
-<script src="/assets/admin-academy.js?v=202612290126"></script>
-<script src="/assets/admin-ai.js?v=202612290126"></script>
+<script src="/assets/admin.js?v=202612291331"></script>
+<script src="/assets/admin-academy.js?v=202612291331"></script>
+<script src="/assets/admin-ai.js?v=202612291331"></script>
 </body>
 </html>

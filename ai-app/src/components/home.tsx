@@ -1,5 +1,6 @@
 import { Link } from '../router';
 import { LESSONS, PATHS, nextLesson } from '../content/lessons';
+import { useProfile } from '../lib/profile';
 import { useStore } from '../lib/use-store';
 
 const ASKS: { label: string; text: string }[] = [
@@ -13,6 +14,7 @@ export function Home() {
   const next = nextLesson(done);
   const n = LESSONS.filter((l) => done.includes(l.slug)).length;
   const last = convs[0];
+  const { mark } = useProfile();
   return (
     <div className="page">
       <h1 className="vh">ليبيا برو AI</h1>
@@ -48,6 +50,13 @@ export function Home() {
           )}
         </section>
       </div>
+      {mark === 'later' && (
+        <section className="more">
+          <h2>لم تسجّل بعد</h2>
+          <p className="mut">أخبرنا من أي مدينة أنت. يستغرق أقل من دقيقة.</p>
+          <Link className="link" href="/register">سجّل الآن</Link>
+        </section>
+      )}
       <section className="get">
         <h2>حمّل التطبيق على هاتفك</h2>
         <p className="mut">مجاني، وحجمه صغير. لهاتف أندرويد ملف جاهز، وللآيفون إضافة سريعة إلى الشاشة الرئيسية.</p>

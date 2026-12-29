@@ -1,6 +1,7 @@
 import { PLANS, SUB, type PlanId } from '../lib/plans';
 import { me, DOWN } from './chat';
 import { confirmPaid } from './pay';
+import { people } from './register';
 import { reply, sameSite, visitor, type Ctx, type Db } from './db';
 import { CAPS, caps, cycleStart, dayKey, type Caps } from './limits';
 
@@ -70,7 +71,7 @@ export async function adminGet({ env }: Ctx): Promise<Response> {
     .prepare('SELECT s.*, (SELECT COUNT(*) FROM ai_devices d WHERE d.sub_id = s.id) devices FROM ai_subs s ORDER BY s.id DESC LIMIT 500')
     .all<Record<string, string | number | null>>();
   const orders = await env.DB.prepare("SELECT id, ts, name, phone, plan, amount, method, status, note FROM ai_orders WHERE status != 'paid' ORDER BY ts DESC LIMIT 30").all<Record<string, string | number | null>>();
-  return reply({ orders: orders.results, live: !!env.ANTHROPIC_API_KEY, from, caps: c, spend: spend.results, subs: subs.results, plans: PLANS, now });
+  return reply({ people: await people(env.DB), orders: orders.results, live: !!env.ANTHROPIC_API_KEY, from, caps: c, spend: spend.results, subs: subs.results, plans: PLANS, now });
 }
 
 export async function adminPost({ request, env }: Ctx): Promise<Response> {
@@ -94,6 +95,10 @@ export async function adminPost({ request, env }: Ctx): Promise<Response> {
     const amount = b.amount === '' || b.amount == null ? PLANS[b.plan].lyd : Number(b.amount);
     if (!Number.isFinite(amount) || amount < 0) return reply({ error: 'المبلغ غير صحيح.' }, 400);
     return reply({ ok: true, code: await createSub(env.DB, { plan: b.plan, name, phone: str(b.phone, 40), amount, by: 'admin' }) });
+  }
+  if (b.action === 'forget') {
+    await env.DB.prepare('DELETE FROM ai_users WHERE phone = ?').bind(str(b.id, 30)).run();
+    return reply({ ok: true });
   }
   if (b.action === 'paid') return (await confirmPaid(env.DB, str(b.id, 40), 'admin')) ? reply({ ok: true }) : reply({ error: 'الطلب مدفوع من قبل أو غير موجود.' }, 409);
   if (b.action === 'cancel' || b.action === 'resume')

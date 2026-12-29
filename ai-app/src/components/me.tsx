@@ -2,6 +2,8 @@ import { Link } from '../router';
 import { useState, type FormEvent } from 'react';
 import { LESSONS, PATHS, nextLesson } from '../content/lessons';
 import { clearConvs, resetProgress } from '../lib/store';
+import { COUNTRIES } from '../lib/places';
+import { saveProfile, useProfile } from '../lib/profile';
 import { FREE, PLANS, SUB } from '../lib/plans';
 import { activate, deactivate, refreshQuota, useQuota } from '../lib/quota';
 import { startSync, stopSync, useSyncOn, wipeSync } from '../lib/sync';
@@ -35,8 +37,9 @@ export function Me() {
           {quota?.plan === 'sub' && <Progress n={quota.advLeft} of={SUB.advPerMonth} label="الرسائل المتقدمة هذا الشهر" />}
           {quota?.closed && <p className="err">{quota.closed}</p>}
           <Plan />
-          <h2 className="h">بياناتك</h2>
-          <p className="mut">{synced ? 'تقدّمك محفوظ في هذا المتصفح، ومحادثاتك محفوظة هنا وعلى خادمنا.' : 'تقدّمك ومحادثاتك محفوظة في هذا المتصفح فقط. إذا فتحت التطبيق من جهاز آخر فلن تجدها.'}{quota?.live && ' عند الإرسال يصل نص رسالتك إلى خدمة Claude لكتابة الرد.'}{!synced && ' نحفظ في موقعنا عدد رسائلك فقط، لا نصّها.'}</p>
+          <Card />
+          <h2 className="h">محادثاتك وتقدّمك</h2>
+          <p className="mut">{synced ? 'تقدّمك محفوظ في هذا المتصفح، ومحادثاتك محفوظة هنا وعلى خادمنا.' : 'تقدّمك ومحادثاتك محفوظة في هذا المتصفح فقط. إذا فتحت التطبيق من جهاز آخر فلن تجدها.'}{quota?.live && ' عند الإرسال يصل نص رسالتك إلى خدمة Claude لكتابة الرد.'}{!synced && ' نحفظ في موقعنا عدد رسائلك، لا نصّها.'}</p>
           {quota?.plan === 'sub' && <Sync />}
           <button className="soft" disabled={!s.convs.length} onClick={() => { setAsk('convs'); setSaid(''); }}>حذف كل محادثاتي ({s.convs.length})</button>
           <button className="soft" disabled={!n} onClick={() => { setAsk('done'); setSaid(''); }}>إعادة الدروس من البداية</button>
@@ -56,6 +59,37 @@ export function Me() {
         <p className="mut">هذا التطبيق من <a className="link" href="/">ليبيا برو للتقنية</a>.</p>
       </section>
     </div>
+  );
+}
+
+function Card() {
+  const { me } = useProfile();
+  const [note, setNote] = useState('');
+  const [sure, setSure] = useState(false);
+  if (!me)
+    return (
+      <>
+        <h2 className="h">بياناتك</h2>
+        <Link className="soft" href="/register">سجّل اسمك ومدينتك</Link>
+        <p role="status" className="note">{note}</p>
+      </>
+    );
+  const drop = async () => { setSure(false); setNote((await saveProfile({ off: true })) ?? 'حُذفت بياناتك من عندنا.'); };
+  return (
+    <>
+      <h2 className="h">بياناتك</h2>
+      <div className="empty" id="card">
+        <b>{me.name}</b>
+        <p>{me.city}{me.country !== 'ZZ' && `، ${COUNTRIES[me.country]}`}</p>
+        <p><bdi dir="ltr">{me.phone}</bdi></p>
+        {sure ? (
+          <div className="acts"><span>نحذفها نهائياً؟</span><button className="btn thin" onClick={() => void drop()}>احذف</button><button className="link" onClick={() => setSure(false)}>إلغاء</button></div>
+        ) : (
+          <div className="acts"><Link className="link" href="/register">تعديل</Link><button className="link" onClick={() => setSure(true)}>حذف بياناتي</button></div>
+        )}
+      </div>
+      <p role="status" className="note">{note}</p>
+    </>
   );
 }
 

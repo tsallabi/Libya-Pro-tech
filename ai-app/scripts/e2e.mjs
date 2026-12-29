@@ -21,6 +21,7 @@ const b = await chromium.launch();
 const ctx = await b.newContext({ ...view, deviceScaleFactor: 2 });
 // زائر اختار العربية: الموقع يحوّل من هم خارج الدول العربية إلى النسخة الإنجليزية
 await ctx.addCookies([{ name: 'lp_lang', value: 'ar', url: ROOT }]);
+await ctx.addInitScript(() => { if (!localStorage['libyapro.reg']) localStorage['libyapro.reg'] = 'later'; }); // التسجيل له اختباره: e2e-register.mjs
 const p = await ctx.newPage();
 p.setDefaultTimeout(8000);
 const errs = [];
