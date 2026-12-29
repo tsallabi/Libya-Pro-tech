@@ -1,6 +1,6 @@
 /* يبني التطبيق إلى مجلد /ai/ في جذر الموقع. الموقع يُنشر دون خطوة بناء، لذلك يُحفظ الناتج في المستودع. */
 import { build } from 'esbuild';
-import { cpSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -31,7 +31,7 @@ const { LESSONS } = await import(pathToFileURL(tmp).href);
 const APP = 'ليبيا برو AI';
 const ABOUT = 'دروس قصيرة بالعربية تعلّمك استخدام الذكاء الاصطناعي، وكل درس ينتهي بتجربة داخل الدردشة.';
 const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-const page = (file, title, about = ABOUT) => writeFileSync(join(out, file), `<!DOCTYPE html>
+const page = (file, title, about = ABOUT, intro = '') => writeFileSync(join(out, file), `<!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
@@ -45,16 +45,22 @@ const page = (file, title, about = ABOUT) => writeFileSync(join(out, file), `<!D
 <link rel="manifest" href="/ai/manifest.webmanifest">
 <link rel="preload" href="/assets/fonts/cairo-arabic-400-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/ai/assets/${css}">
-<script src="/ai/old.js"></script>
+<script src="/ai/old.js"></script>${intro && '\n<script src="/ai/intro.js"></script>'}
 <script type="module" src="/ai/assets/${js}"></script>
 </head>
-<body>
+<body>${intro}
 <div id="root"><p class="boot">${APP}، جارٍ الفتح…</p></div>
 <noscript><p class="boot">يحتاج التطبيق إلى تفعيل JavaScript في المتصفح.</p></noscript>
 </body>
 </html>
 `);
-page('index.html', '');
+// شاشة الدخول: اسم التطبيق ثم اسم الشركة وعنوان الموقع. static/intro.js يعرضها مرة عند كل فتح
+page('index.html', '', ABOUT, `
+<div class="intro" id="intro" aria-hidden="true"><div>
+${readFileSync(join(app, 'static', 'icon.svg'), 'utf8').trim()}
+<b>${APP}</b><span>تعلّم الذكاء الاصطناعي بالعربية</span>
+<i></i><strong>ليبيا برو للتقنية</strong><small dir="ltr">libyaprotech.com</small>
+</div></div>`);
 page('lessons.html', 'الدروس');
 page('chat.html', 'الدردشة');
 page('me.html', 'حسابي');

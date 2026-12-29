@@ -88,3 +88,8 @@ button:disabled { opacity: .5; cursor: default; }
 @media (display-mode: standalone) { .get { display: none; } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 .boot { padding: 24px; text-align: center; color: var(--mut); }
+
+/* شاشة الدخول. صورة البداية في تطبيق أندرويد بالمقاسات نفسها: android/scripts/splash.cjs */
+.intro { display: none; } .intro-on .intro { position: fixed; inset: 0; z-index: 20; background: var(--bg); display: grid; place-items: center; transition: opacity .3s; } .intro-out .intro { opacity: 0; }
+.intro > div { width: 280px; height: 330px; display: grid; justify-items: center; align-content: center; line-height: 1.6; } .intro svg { width: 104px; height: 104px; margin-bottom: 18px; }
+.intro b { font-size: 34px; font-weight: 800; line-height: 1.4; } .intro span { font-size: 15px; color: var(--mut); } .intro i { width: 40px; height: 2px; background: var(--line2); margin: 22px 0 16px; } .intro strong { font-size: 17px; font-weight: 700; } .intro small { font-size: 15px; color: var(--mut); }
