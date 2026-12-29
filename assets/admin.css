@@ -110,3 +110,5 @@ body.adm{background:var(--bg);min-height:100vh}
 /* الجداول العريضة تُمرَّر داخل بطاقتها، فلا تتوسع اللوحة على الهاتف */
 .adm-card{min-width:0}
 #ai-subs td{white-space:nowrap}
+#ai-find{font:inherit;width:min(360px,100%);padding:10px 14px;border:1px solid var(--hair-2);border-radius:12px;background:var(--surface);margin:10px 0}
+#ai-cities,#ai-countries{margin-top:10px}

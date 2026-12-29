@@ -28,3 +28,8 @@ CREATE TABLE IF NOT EXISTS ai_orders (id TEXT PRIMARY KEY, ts INTEGER NOT NULL, 
 CREATE INDEX IF NOT EXISTS ix_ai_ord ON ai_orders(ts);
 -- محادثات المشتركين الذين فعّلوا الحفظ فقط. data = NULL محادثة محذوفة. تُحذف كلها بعد 90 يوماً من انتهاء الاشتراك
 CREATE TABLE IF NOT EXISTS ai_convs (sub_id INTEGER NOT NULL, id TEXT NOT NULL, at INTEGER NOT NULL, rev INTEGER NOT NULL, data TEXT, PRIMARY KEY (sub_id, id));
+-- المسجّلون: صف لكل جهاز. الشخص الواحد يُعدّ برقم هاتفه. ip بصمة يومية لا العنوان نفسه. الهاتف غير موثّق برسالة
+CREATE TABLE IF NOT EXISTS ai_users (uid TEXT PRIMARY KEY, ts INTEGER NOT NULL, upd INTEGER NOT NULL, name TEXT NOT NULL, phone TEXT NOT NULL,
+  country TEXT NOT NULL, city TEXT NOT NULL, ip TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS ix_ai_usr_phone ON ai_users(phone);
+CREATE INDEX IF NOT EXISTS ix_ai_usr_ip ON ai_users(ip);

@@ -9,6 +9,7 @@ const shots = new URL('../shots/', import.meta.url).pathname;
 const b = await chromium.launch();
 const c = await b.newContext({ viewport: k === 'phone' ? { width: 375, height: 740 } : { width: 1280, height: 850 }, deviceScaleFactor: 2, acceptDownloads: true });
 await c.addCookies([{ name: 'lp_lang', value: 'ar', url: ROOT }]);
+await c.addInitScript(() => { if (!localStorage['libyapro.reg']) localStorage['libyapro.reg'] = 'later'; });
 const p = await c.newPage(); p.setDefaultTimeout(12000);
 let bad = 0; const ok = (t, v) => { if (!v) bad++; console.log(v ? '✓' : '✗', k, t); };
 const size = statSync(new URL('../static/libyapro-ai.apk', import.meta.url)).size;
